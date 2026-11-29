@@ -403,8 +403,24 @@ func (dc *decompState) callArgs(n nodeRec, isCall bool) string {
 		}
 	}
 	var given, withs, withouts []string
-	for _, cell := range dc.cells(child(n, 2)) {
+	cells := dc.cells(child(n, 2))
+	lastValue := -1 // run-only output keeps the order: with moves a label to the end
+	for i, cell := range cells {
+		if dc.boolLit(cell[1]) == "" {
+			lastValue = i
+		}
+	}
+	for i, cell := range cells {
 		if prep, ok := prepositions[dc.osCode[cell[0]]]; ok {
+			switch lit := dc.boolLit(cell[1]); {
+			case dc.fromBytecode && i < lastValue:
+			case lit == "true":
+				withs = append(withs, prep) // f to true prints as f with to
+				continue
+			case lit == "false":
+				withouts = append(withouts, prep)
+				continue
+			}
 			value := dc.expr(cell[1])
 			if dc.isCommand(cell[1]) && dc.hasArgs(cell[1]) {
 				value = "(" + value + ")" // on (path to desktop), but on current date

@@ -1,0 +1,15 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+on f to x
+	return x
+end f
+
+on g from a to b
+	return a
+end g
+
+f with to
+f without to
+g from true to 2
+g from 1 with to
+set y to f with to

@@ -1,0 +1,11 @@
+on f to x
+	return x
+end f
+on g from a to b
+	return a
+end g
+f with to
+f without to
+g to 2 with from
+g from 1 with to
+set y to f with to
