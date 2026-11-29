@@ -2,6 +2,7 @@ package scpt
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -268,7 +269,7 @@ func (dc *decompState) interleaved(n nodeRec) (string, bool) {
 	if !strings.HasSuffix(raw, "_") || child(n, 2) != 0 {
 		return "", false
 	}
-	segs := strings.Split(strings.TrimSuffix(raw, "_"), "_")
+	segs := selectorSegs(raw)
 	var args []nodeID
 	ref := child(n, 1)
 	for steps := 0; ref > 0 && steps < 1000; steps++ {
@@ -279,7 +280,7 @@ func (dc *decompState) interleaved(n nodeRec) (string, bool) {
 		args = append(args, cell[0])
 		ref = cell[1]
 	}
-	if len(segs) != len(args) {
+	if segs == nil || len(segs) != len(args) {
 		return "", false
 	}
 	parts := make([]string, len(segs))
@@ -326,11 +327,25 @@ func (dc *decompState) quoteSeg(seg string) string {
 
 // interleavedEnd renders the `end` line name for an interleaved handler.
 func (dc *decompState) interleavedEnd(raw string) string {
-	segs := strings.Split(strings.TrimSuffix(raw, "_"), "_")
+	segs := selectorSegs(raw)
 	for i, seg := range segs {
 		segs[i] = dc.quoteSeg(seg) + ":"
 	}
 	return strings.Join(segs, "")
+}
+
+// selectorSegs splits a handler name such as foo_bar_ into the parts of
+// foo:x bar:y. Leading underscores belong to the first part: _notify_ is
+// _notify:x. It returns nil for a name with an empty part, such as __ or
+// foo__, which only the foo_(x) form can spell.
+func selectorSegs(raw string) []string {
+	name := strings.TrimLeft(raw, "_")
+	segs := strings.Split(strings.TrimSuffix(name, "_"), "_")
+	if slices.Contains(segs, "") {
+		return nil
+	}
+	segs[0] = raw[:len(raw)-len(name)] + segs[0]
+	return segs
 }
 
 // reservedWords are AppleScript keywords that must be written |quoted| when
@@ -1136,7 +1151,8 @@ func (dc *decompState) prec(id nodeID) int {
 // target so that it renders with interleaved syntax.
 func (dc *decompState) targetCall(id nodeID) {
 	n, ok := dc.nodes[id]
-	for steps := 0; ok && n.typ == 'l' && steps < 64; steps++ {
+	if ok && n.typ == 'l' {
+		// After one `¬` the call is still foo:x; after two, foo_(x).
 		id = firstPositive(n)
 		n, ok = dc.nodes[id]
 	}
