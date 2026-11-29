@@ -373,24 +373,28 @@ func newDict() *dict {
 	}
 }
 
-// dicts maps scope ("" = always in scope, else application name) to its
-// terminology, loaded from the generated terms.tsv.
-// unpipedWords are AppleScript terms that Script Editor nonetheless leaves
-// unpiped as identifiers: those only defined in the aeut's legacy suites.
-var unpipedWords = map[string]bool{}
+// termSet holds the terminology loaded from one TSV file.
+type termSet struct {
+	// dicts maps scope ("" = always in scope, else application name) to its
+	// terminology.
+	dicts map[string]*dict
+	// bundleScopes maps (lowercase) bundle IDs to their scope.
+	bundleScopes map[string]string
+	// unpiped are AppleScript terms that Script Editor nonetheless leaves
+	// unpiped as identifiers: those only defined in the aeut's legacy suites.
+	unpiped map[string]bool
+	// typeNames are unpiped words from AppleScript's Type Names suite, which
+	// Standard Additions switches on: they are terms while it is loaded.
+	typeNames map[string]bool
+	// synonymTerms and synonymEvents hold legacy codes that dictionaries list
+	// as <synonym code="…"/>; they name a code only when nothing else does.
+	synonymTerms, synonymEvents map[string]string
+	// systemApps holds (lowercase) names of applications that ship with macOS.
+	systemApps map[string]bool
+}
 
-// typeNameWords are unpiped words from AppleScript's Type Names suite, which
-// Standard Additions switches on: they are terms while it is loaded.
-var typeNameWords = map[string]bool{}
-
-// synonymTerms and synonymEvents hold legacy codes that dictionaries list as
-// <synonym code="…"/>; they name a code only when nothing else does.
-var synonymTerms, synonymEvents = map[string]string{}, map[string]string{}
-
-// systemApps holds (lowercase) names of applications that ship with macOS.
-var systemApps = map[string]bool{}
-
-var dicts, bundleScopes = loadDicts(termsTSV)
+// terms is the current terminology, from the generated terms.tsv.
+var terms = loadDicts(termsTSV)
 
 //go:embed classic.tsv
 var classicTSV string
@@ -399,10 +403,9 @@ var classicTSV string
 // (tools/genclassic), for scripts from classic Mac OS. A classic term only
 // names a code that the current dictionaries leave raw.
 var classicDicts = func() map[string]*dict {
-	classic, _ := loadDicts(classicTSV)
-	out := make(map[string]*dict, len(dicts))
-	maps.Copy(out, dicts)
-	for scope, c := range classic {
+	out := make(map[string]*dict, len(terms.dicts))
+	maps.Copy(out, terms.dicts)
+	for scope, c := range loadDicts(classicTSV).dicts {
 		base := out[scope]
 		merged := newDict()
 		for _, pair := range [][2]map[string]string{
@@ -445,7 +448,7 @@ func (dc *decompState) dictSet() map[string]*dict {
 	if dc.classic {
 		return classicDicts
 	}
-	return dicts
+	return terms.dicts
 }
 
 // webServiceScope holds the terminology of SOAP and XML-RPC servers, which
@@ -461,9 +464,13 @@ var scopeAliases = map[string]string{
 	"AppleScript Editor": "Script Editor",
 }
 
-func loadDicts(tsv string) (map[string]*dict, map[string]string) {
-	out := map[string]*dict{}
-	bundles := map[string]string{}
+func loadDicts(tsv string) termSet {
+	t := termSet{
+		dicts: map[string]*dict{}, bundleScopes: map[string]string{},
+		unpiped: map[string]bool{}, typeNames: map[string]bool{},
+		synonymTerms: map[string]string{}, synonymEvents: map[string]string{},
+		systemApps: map[string]bool{},
+	}
 	for line := range strings.SplitSeq(tsv, "\n") {
 		if line == "" || line[0] == '#' {
 			continue
@@ -472,10 +479,10 @@ func loadDicts(tsv string) (map[string]*dict, map[string]string) {
 		if len(f) < 4 {
 			continue
 		}
-		d := out[f[0]]
+		d := t.dicts[f[0]]
 		if d == nil {
 			d = newDict()
-			out[f[0]] = d
+			t.dicts[f[0]] = d
 		}
 		code, name := normalizeCode(f[2]), f[3]
 		switch f[1] {
@@ -495,21 +502,21 @@ func loadDicts(tsv string) (map[string]*dict, map[string]string) {
 		case "E":
 			d.qenums[code] = name
 		case "b":
-			bundles[strings.ToLower(code)] = f[0]
+			t.bundleScopes[strings.ToLower(code)] = f[0]
 		case "n":
-			systemApps[strings.ToLower(code)] = true
+			t.systemApps[strings.ToLower(code)] = true
 		case "x":
-			unpipedWords[code] = true
+			t.unpiped[code] = true
 		case "y":
-			unpipedWords[code] = true
-			typeNameWords[code] = true
+			t.unpiped[code] = true
+			t.typeNames[code] = true
 		case "sc", "sp":
-			synonymTerms[code] = name
+			t.synonymTerms[code] = name
 		case "sv":
-			synonymEvents[code] = name
+			t.synonymEvents[code] = name
 		}
 	}
-	return out, bundles
+	return t
 }
 
 // termKind selects which namespaces a lookup searches, in order.
@@ -587,7 +594,7 @@ func isFourCC(b []byte) bool {
 // modernSpells reports whether a current dictionary names class or property
 // code with name.
 func modernSpells(code, name string) bool {
-	for _, d := range dicts {
+	for _, d := range terms.dicts {
 		if d.classes[code] == name || d.props[code] == name {
 			return true
 		}

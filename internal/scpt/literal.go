@@ -55,7 +55,7 @@ func displayAppName(file string) string {
 	if renamed, ok := scopeAliases[name]; ok {
 		return renamed // macOS resolves the old name to the renamed app
 	}
-	if systemApps[strings.ToLower(name)] || dicts[name] != nil {
+	if terms.systemApps[strings.ToLower(name)] || terms.dicts[name] != nil {
 		return name
 	}
 	return file

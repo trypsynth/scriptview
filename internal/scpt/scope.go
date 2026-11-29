@@ -162,10 +162,10 @@ func (dc *decompState) isTermWord(name string) bool {
 		if d != coreDict && d != builtinDict && d != dc.dictSet()[""] && d != dc.dictSet()["AppleScript"] && d != app {
 			continue
 		}
-		if d == dc.dictSet()["AppleScript"] && typeNameWords[lower] && !dc.noAdditions {
+		if d == dc.dictSet()["AppleScript"] && terms.typeNames[lower] && !dc.noAdditions {
 			return true
 		}
-		if d == builtinDict || d == coreDict || (d == dc.dictSet()["AppleScript"] && unpipedWords[lower]) {
+		if d == builtinDict || d == coreDict || (d == dc.dictSet()["AppleScript"] && terms.unpiped[lower]) {
 			continue
 		}
 		if d == dc.dictSet()[""] && dc.noAdditions {
@@ -243,7 +243,7 @@ func (dc *decompState) term(code string, kind termKind) string {
 			}
 		}
 	}
-	if name, ok := synonymTerms[code]; ok {
+	if name, ok := terms.synonymTerms[code]; ok {
 		return name
 	}
 	return "«class " + rawCode(code) + "»"
@@ -283,7 +283,7 @@ func (dc *decompState) eventName(code string) string {
 			return name
 		}
 	}
-	if name, ok := synonymEvents[code]; ok {
+	if name, ok := terms.synonymEvents[code]; ok {
 		return name
 	}
 	return "«event " + code + "»"
@@ -353,7 +353,7 @@ func (dc *decompState) appOf(id nodeID) string {
 		if len(n.children) >= 2 && dc.osCode[n.children[0]] == "capp" {
 			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == nodeLiteral {
 				if t, ok := dc.wrappedText(child(lit, 0)); ok {
-					return bundleScopes[strings.ToLower(t)]
+					return terms.bundleScopes[strings.ToLower(t)]
 				}
 			}
 		}
