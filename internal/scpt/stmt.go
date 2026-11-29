@@ -195,187 +195,229 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 	if !ok {
 		return nil
 	}
-	indent := strings.Repeat("\t", depth)
-	line := func(s string) []string { return []string{indent + s} }
-
 	switch n.typ {
-	case nodeLine: // source line: [statement, comment, comment text]; empty = blank line
-		if cn, ok := dc.nodes[child(n, 0)]; ok && dc.isParenExpr(n) && (!isStmtNode(cn.typ) || cn.typ == nodeCall) {
-			return line(dc.expr(id)) // a parenthesized expression statement
-		}
-		if dc.isContinuedExpr(n) {
-			return line(dc.expr(id)) // an expression statement after `¬` breaks
-		}
-		var out []string
-		if ch := child(n, 0); ch != 0 {
-			if cn, ok := dc.nodes[ch]; ok && (!isStmtNode(cn.typ) || dc.isParenExpr(cn)) {
-				out = line(dc.stmtExpr(ch))
-			} else {
-				out = dc.stmt(ch, depth)
-			}
-		}
-		if c := dc.comment(n); c != "" && !dc.hoisted[id] {
-			if len(out) == 0 {
-				return line(c)
-			}
-			if strings.HasSuffix(out[len(out)-1], ":") {
-				out[len(out)-1] += c // end foo:-- comment, as Script Editor prints it
-			} else {
-				out[len(out)-1] += " " + c
-			}
-		}
-		if len(out) == 0 {
-			if dc.hoisted[id] {
-				return nil
-			}
-			return []string{indent} // Script Editor indents blank lines too
-		}
-		return out
-
+	case nodeLine:
+		return dc.lineStmt(id, n, depth)
 	case nodeHandler:
 		return dc.handlerDef(id, depth)
-
-	case nodeProperty: // property: [name, initial value]
-		if len(n.children) < 2 {
-			return line("-- property (incomplete)")
-		}
-		return line("property " + dc.name(n.children[0]) + " : " + dc.expr(n.children[1]))
-
+	case nodeProperty:
+		return dc.propertyStmt(n, depth)
 	case nodeGlobal: // global: [name chain]
-		return line("global " + strings.Join(dc.argChain(child(n, 0)), ", "))
-
-	case nodeUse: // use: [name, target, labeled params]
-		var head strings.Builder
-		head.WriteString("use ")
-		if nm := child0(n); nm < 0 && dc.resolvable(nm) {
-			head.WriteString(dc.name(nm) + " : ")
-		}
-		head.WriteString(dc.expr(child(n, 1)))
-		for _, cell := range dc.cells(child(n, 2)) {
-			label := useParams[dc.osCode[cell[0]]]
-			if label == "" {
-				label = dc.name(cell[0])
-			}
-			switch dc.boolLit(cell[1]) {
-			case "true":
-				head.WriteString(" with " + label)
-			case "false":
-				head.WriteString(" without " + label)
-			default:
-				head.WriteString(" " + label + " " + dc.operand(cell[1]))
-			}
-		}
-		return line(head.String())
-
+		return indentedLine(depth, "global "+strings.Join(dc.argChain(child(n, 0)), ", "))
+	case nodeUse:
+		return dc.useStmt(n, depth)
 	case nodeLocal: // local: [name chain]
-		return line("local " + strings.Join(dc.argChain(child(n, 0)), ", "))
-
+		return indentedLine(depth, "local "+strings.Join(dc.argChain(child(n, 0)), ", "))
 	case nodeError:
-		return line(dc.errorClause(n))
-
-	case nodeTimeout: // with timeout: [body, seconds]
-		secs := dc.operand(child(n, 1))
-		unit := " seconds"
-		if secs == "1" {
-			unit = " second"
-		}
-		out := []string{dc.hdr(indent+"with timeout of "+secs+unit, child(n, 0))}
-		out = append(out, dc.body(child(n, 0), depth+1)...)
-		return append(out, indent+"end timeout")
-
-	case nodeUsingTerms: // using terms from: [body, application]
-		out := []string{dc.hdr(indent+"using terms from "+dc.expr(child(n, 1)), child(n, 0))}
-		if app := dc.appOf(child(n, 1)); app != "" {
-			dc.scopes = append(dc.scopes, app)
-			defer func() { dc.scopes = dc.scopes[:len(dc.scopes)-1] }()
-		}
-		out = append(out, dc.body(child(n, 0), depth+1)...)
-		return append(out, indent+"end using terms from")
-
-	case nodeTransaction: // with transaction: [body, session?]
-		head := "with transaction"
-		if sess := child(n, 1); sess != 0 {
-			head += " " + dc.expr(sess)
-		}
-		out := []string{dc.hdr(indent+head, child(n, 0))}
-		out = append(out, dc.body(child(n, 0), depth+1)...)
-		return append(out, indent+"end transaction")
-
-	case nodeScript: // script object: [name, body]
-		head := "script"
-		if nm := child0(n); dc.resolvable(nm) {
-			head += " " + dc.name(nm)
-		}
-		out := []string{dc.hdr(indent+head, child(n, 1))}
-		out = append(out, dc.body(child(n, 1), depth+1)...)
-		return append(out, indent+"end script")
-
-	case nodeConsider: // considering/ignoring: [body, considered attrs, ignored attrs]
-		var head []string
-		if c := dc.argChain(child(n, 1)); len(c) > 0 {
-			head = append(head, "considering "+andList(c))
-		}
-		if ig := dc.argChain(child(n, 2)); len(ig) > 0 {
-			if len(head) > 0 {
-				head = append(head, "but ignoring "+andList(ig))
-			} else {
-				head = append(head, "ignoring "+andList(ig))
-			}
-		}
-		if len(head) == 0 {
-			head = []string{"considering"}
-		}
-		end := "end considering"
-		if strings.HasPrefix(head[0], "ignoring") {
-			end = "end ignoring"
-		}
-		out := []string{dc.hdr(indent+strings.Join(head, " "), child(n, 0))}
-		out = append(out, dc.body(child(n, 0), depth+1)...)
-		return append(out, indent+end)
-
-	case nodeSet: // set: [rhs, lhs]
-		if len(n.children) < 2 {
-			return line("-- set (incomplete)")
-		}
-		return line("set " + dc.expr(n.children[1]) + " to " + dc.stmtExpr(n.children[0]))
-
-	case nodeCopy: // copy: [src, dst]
-		if len(n.children) < 2 {
-			return line("-- copy (incomplete)")
-		}
-		return line("copy " + dc.operand(n.children[0]) + " to " + dc.expr(n.children[1]))
-
-	case nodeReturn: // return
-		if ch := child(n, 0); ch != 0 {
-			return line("return " + dc.stmtExpr(ch))
-		}
-		return line("return")
-
+		return indentedLine(depth, dc.errorClause(n))
+	case nodeTimeout:
+		return dc.timeoutStmt(n, depth)
+	case nodeUsingTerms:
+		return dc.usingTermsStmt(n, depth)
+	case nodeTransaction:
+		return dc.transactionStmt(n, depth)
+	case nodeScript:
+		return dc.scriptStmt(n, depth)
+	case nodeConsider:
+		return dc.considerStmt(n, depth)
+	case nodeSet:
+		return dc.setStmt(n, depth)
+	case nodeCopy:
+		return dc.copyStmt(n, depth)
+	case nodeReturn:
+		return dc.returnStmt(n, depth)
 	case nodeExitRepeat:
-		return line("exit repeat")
-
+		return indentedLine(depth, "exit repeat")
 	case nodeIf:
 		return dc.ifStmt(n, depth)
-
 	case nodeTell: // tell: [body, target]
 		return dc.tellStmt(n, depth)
-
 	case nodeTry:
 		return dc.tryStmt(n, depth)
-
 	case nodeRepeat, nodeRepeatTimes, nodeRepeatWhile, nodeRepeatUntil, nodeRepeatIn, nodeRepeatFrom:
 		return dc.repeatStmt(n, depth)
-
 	case nodeCall:
 		dc.curCall = id
-		return line(dc.callExpr(n))
-
+		return indentedLine(depth, dc.callExpr(n))
 	case nodeBlock:
 		return dc.block(id, depth)
-
 	default:
-		return line(dc.stmtExpr(id))
+		return indentedLine(depth, dc.stmtExpr(id))
 	}
+}
+
+// indentedLine returns s as a single line indented to depth.
+func indentedLine(depth int, s string) []string {
+	return []string{strings.Repeat("\t", depth) + s}
+}
+
+// lineStmt prints a source line: [statement, comment, comment text]; empty means a blank line.
+func (dc *decompState) lineStmt(id nodeID, n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	line := func(s string) []string { return []string{indent + s} }
+	if cn, ok := dc.nodes[child(n, 0)]; ok && dc.isParenExpr(n) && (!isStmtNode(cn.typ) || cn.typ == nodeCall) {
+		return line(dc.expr(id)) // a parenthesized expression statement
+	}
+	if dc.isContinuedExpr(n) {
+		return line(dc.expr(id)) // an expression statement after `¬` breaks
+	}
+	var out []string
+	if ch := child(n, 0); ch != 0 {
+		if cn, ok := dc.nodes[ch]; ok && (!isStmtNode(cn.typ) || dc.isParenExpr(cn)) {
+			out = line(dc.stmtExpr(ch))
+		} else {
+			out = dc.stmt(ch, depth)
+		}
+	}
+	if c := dc.comment(n); c != "" && !dc.hoisted[id] {
+		if len(out) == 0 {
+			return line(c)
+		}
+		if strings.HasSuffix(out[len(out)-1], ":") {
+			out[len(out)-1] += c // end foo:-- comment, as Script Editor prints it
+		} else {
+			out[len(out)-1] += " " + c
+		}
+	}
+	if len(out) == 0 {
+		if dc.hoisted[id] {
+			return nil
+		}
+		return []string{indent} // Script Editor indents blank lines too
+	}
+	return out
+}
+
+// propertyStmt prints a property declaration: [name, initial value].
+func (dc *decompState) propertyStmt(n nodeRec, depth int) []string {
+	if len(n.children) < 2 {
+		return indentedLine(depth, "-- property (incomplete)")
+	}
+	return indentedLine(depth, "property "+dc.name(n.children[0])+" : "+dc.expr(n.children[1]))
+}
+
+// useStmt prints a use statement: [name, target, labeled params].
+func (dc *decompState) useStmt(n nodeRec, depth int) []string {
+	var head strings.Builder
+	head.WriteString("use ")
+	if nm := child0(n); nm < 0 && dc.resolvable(nm) {
+		head.WriteString(dc.name(nm) + " : ")
+	}
+	head.WriteString(dc.expr(child(n, 1)))
+	for _, cell := range dc.cells(child(n, 2)) {
+		label := useParams[dc.osCode[cell[0]]]
+		if label == "" {
+			label = dc.name(cell[0])
+		}
+		switch dc.boolLit(cell[1]) {
+		case "true":
+			head.WriteString(" with " + label)
+		case "false":
+			head.WriteString(" without " + label)
+		default:
+			head.WriteString(" " + label + " " + dc.operand(cell[1]))
+		}
+	}
+	return indentedLine(depth, head.String())
+}
+
+// timeoutStmt prints a with timeout block: [body, seconds].
+func (dc *decompState) timeoutStmt(n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	secs := dc.operand(child(n, 1))
+	unit := " seconds"
+	if secs == "1" {
+		unit = " second"
+	}
+	out := []string{dc.hdr(indent+"with timeout of "+secs+unit, child(n, 0))}
+	out = append(out, dc.body(child(n, 0), depth+1)...)
+	return append(out, indent+"end timeout")
+}
+
+// usingTermsStmt prints a using terms from block: [body, application].
+func (dc *decompState) usingTermsStmt(n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	out := []string{dc.hdr(indent+"using terms from "+dc.expr(child(n, 1)), child(n, 0))}
+	if app := dc.appOf(child(n, 1)); app != "" {
+		dc.scopes = append(dc.scopes, app)
+		defer func() { dc.scopes = dc.scopes[:len(dc.scopes)-1] }()
+	}
+	out = append(out, dc.body(child(n, 0), depth+1)...)
+	return append(out, indent+"end using terms from")
+}
+
+// transactionStmt prints a with transaction block: [body, session?].
+func (dc *decompState) transactionStmt(n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	head := "with transaction"
+	if sess := child(n, 1); sess != 0 {
+		head += " " + dc.expr(sess)
+	}
+	out := []string{dc.hdr(indent+head, child(n, 0))}
+	out = append(out, dc.body(child(n, 0), depth+1)...)
+	return append(out, indent+"end transaction")
+}
+
+// scriptStmt prints a script object: [name, body].
+func (dc *decompState) scriptStmt(n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	head := "script"
+	if nm := child0(n); dc.resolvable(nm) {
+		head += " " + dc.name(nm)
+	}
+	out := []string{dc.hdr(indent+head, child(n, 1))}
+	out = append(out, dc.body(child(n, 1), depth+1)...)
+	return append(out, indent+"end script")
+}
+
+// considerStmt prints a considering or ignoring block: [body, considered attrs, ignored attrs].
+func (dc *decompState) considerStmt(n nodeRec, depth int) []string {
+	indent := strings.Repeat("\t", depth)
+	var head []string
+	if c := dc.argChain(child(n, 1)); len(c) > 0 {
+		head = append(head, "considering "+andList(c))
+	}
+	if ig := dc.argChain(child(n, 2)); len(ig) > 0 {
+		if len(head) > 0 {
+			head = append(head, "but ignoring "+andList(ig))
+		} else {
+			head = append(head, "ignoring "+andList(ig))
+		}
+	}
+	if len(head) == 0 {
+		head = []string{"considering"}
+	}
+	end := "end considering"
+	if strings.HasPrefix(head[0], "ignoring") {
+		end = "end ignoring"
+	}
+	out := []string{dc.hdr(indent+strings.Join(head, " "), child(n, 0))}
+	out = append(out, dc.body(child(n, 0), depth+1)...)
+	return append(out, indent+end)
+}
+
+// setStmt prints a set statement: [rhs, lhs].
+func (dc *decompState) setStmt(n nodeRec, depth int) []string {
+	if len(n.children) < 2 {
+		return indentedLine(depth, "-- set (incomplete)")
+	}
+	return indentedLine(depth, "set "+dc.expr(n.children[1])+" to "+dc.stmtExpr(n.children[0]))
+}
+
+// copyStmt prints a copy statement: [src, dst].
+func (dc *decompState) copyStmt(n nodeRec, depth int) []string {
+	if len(n.children) < 2 {
+		return indentedLine(depth, "-- copy (incomplete)")
+	}
+	return indentedLine(depth, "copy "+dc.operand(n.children[0])+" to "+dc.expr(n.children[1]))
+}
+
+// returnStmt prints a return statement with an optional value.
+func (dc *decompState) returnStmt(n nodeRec, depth int) []string {
+	if ch := child(n, 0); ch != 0 {
+		return indentedLine(depth, "return "+dc.stmtExpr(ch))
+	}
+	return indentedLine(depth, "return")
 }
 
 // stmtBreak reports whether statement wrapper id follows a `¬` break, as in
