@@ -88,9 +88,9 @@ scriptview was tested on 876 projects and standalones. A byte-by-byte scan of th
 scriptview is tested against `osadecompile` on two sets of scripts:
 
 - The 163 compiled scripts that ship with macOS 26: all 163 match.
-- 12,143 compiled scripts from 4,535 public AppleScript repositories on GitHub: 12,106 match.
+- 12,143 compiled scripts from 4,535 public AppleScript repositories on GitHub: 12,117 match.
 
-Most of the 37 that don't match depend on the Mac that ran the test, such as which apps are installed there. scriptview includes the terminology of the apps that ship with macOS. For other apps it prints raw codes, such as `«class pURL»`, which is what `osadecompile` does when it can't find the app. For details, see [Testing](docs/applescript/testing.md).
+Most of the 26 that don't match depend on the Mac that ran the test, such as which apps are installed there. scriptview includes the terminology of the apps that ship with macOS. For other apps it prints raw codes, such as `«class pURL»`, which is what `osadecompile` does when it can't find the app. For details, see [Testing](docs/applescript/testing.md).
 
 When scriptview runs on a Mac, it checks whether a script's apps are installed, like `osadecompile` does. On other systems it shows those apps by their file name, for example `application "Firefox.app"`.
 

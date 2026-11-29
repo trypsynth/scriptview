@@ -54,7 +54,7 @@ A round trip also needs a full run after each change, not only a run of the fail
 The latest results, on macOS 26.5:
 
 - macOS scripts: all 163 match `osadecompile`, and all 163 give the same bytecode in a round trip.
-- GitHub: 12,106 of 12,143 match `osadecompile`, and 11,887 of 12,150 give the same bytecode in a round trip.
+- GitHub: 12,117 of 12,143 match `osadecompile`, and 11,887 of 12,150 give the same bytecode in a round trip.
 
 Of the 263 GitHub scripts that don't round-trip, about 130 were compiled by old versions of AppleScript and about 90 don't compile on the test Mac. The rest are single-script bugs.
 

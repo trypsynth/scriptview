@@ -9,6 +9,10 @@
 - `-e` decodes a classic file's text in an encoding that you name, such as `-e korean`, when scriptview's guess is wrong. `scriptview encodings` lists the names.
 - Fixed large run-only scripts, whose rebuilt syntax tree has more than about 32,000 parts. They printed garbled code, or ran for hours. Of about 50,000 classic scripts, 133 now print correctly, each in about a tenth of a second.
 - Damaged stacks print what's left of them: scriptview reads on past a damaged block, and past a block with a flag in its size. 61 of about 39,000 stacks print more of their scripts and cards.
+- Output matches `osadecompile` on 12,117 of 12,143 scripts from GitHub, up from 12,106. Fixed parentheses around Objective-C calls in conditions, `repeat with` lines, direct parameters and `its (…)` inside `repeat with` loops; handler names that start with `_`, such as `to _notify:x`; calls after two `¬` breaks, which print as `foo_(x)`; a comment after `end foo:`; `f to true`, which prints as `f with to`; raw `with` and `without` labels that have a name, such as `with number`; `given` labels that Standard Additions names, such as `path:`; and raw events with no parameters as parameter values.
+- Fixed a second `¬` that printed as two after a one-line `tell … to` or `if … then`.
+- Fixed old scripts that store a bare `version` as `version of current application`, untyped constants such as `«constant ****OGX:»`, and scripts whose whole value is one `«data scpt…»` blob, which printed nothing.
+- `scriptview tree` shows wrapper records, such as precompiled references, instead of `?`.
 
 ## 0.4.0
 
