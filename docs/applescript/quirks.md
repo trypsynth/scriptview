@@ -90,7 +90,7 @@ tell application "System Events" to if (count of processes) > 0 then ¬
 
 A labeled call whose value is `true` or `false` prints with `with` or `without`, after the other parameters: `f to true` prints as `f with to`, and `g from true to 2` as `g to 2 with from`. Run-only output keeps a label in place when a parameter with a value follows it, because moving it changes the order of the parameters in the bytecode.
 
-- A `given` label with no dictionary term prints with a class name, or with an AppleScript property name such as `time`.
+- A `given`, `with` or `without` label with no dictionary term prints with a class name, an AppleScript property name such as `time`, or a Standard Additions property name such as `path`: `with number`, `given path:x`.
 - An explicit `index` stays: `window index 2`. Without it, `window 2`.
 - Inside `|pipes|`, a backslash, a bar, and a tab are escaped: `|\\n|`, `|\||`, `|a\tb|`. `app` is reserved, as short for `application`.
 - Reals print with at most 12 decimal places and no trailing zeros: `3.141592653589793` prints as `3.14159265359`, and `9.99999999999999` as `10.0`. Exponent notation keeps every digit: `1.23456789012345E+15`. Run-only output keeps every digit everywhere, so that it compiles back to the same value.
