@@ -853,6 +853,9 @@ func (dc *decompState) expr(id nodeID) string {
 				if n.flags&flagAltSyntax != 0 {
 					return "it's " + dc.expr(n.children[0]) // kept by old compilers
 				}
+				if p, ok := dc.nodes[n.children[0]]; ok && p.typ == 'n' && dc.isInterleavedCall(child0(p)) {
+					return "its (" + dc.expr(n.children[0]) + ")"
+				}
 				return "its " + dc.expr(n.children[0])
 			}
 			inMy := dc.inMy
