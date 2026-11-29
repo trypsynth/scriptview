@@ -74,7 +74,13 @@ func (dc *decompState) anyTerm4(code string) string {
 	if name := dc.className4(code); name != "" {
 		return name
 	}
-	return dc.dictSet()["AppleScript"].props[code] // time:, but not application properties
+	if name := dc.dictSet()["AppleScript"].props[code]; name != "" {
+		return name // time:, but not application properties
+	}
+	if dc.noAdditions {
+		return ""
+	}
+	return dc.dictSet()[""].props[code] // Standard Additions: path:
 }
 
 // kindOrder lists the namespaces searched for a term of the given kind.
