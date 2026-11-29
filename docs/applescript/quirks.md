@@ -62,6 +62,12 @@ Run-only output also keeps the order of parameters whose labels are raw codes. A
 
 A handler named `foo_bar_` can print as `foo:x bar:y` or as `foo_bar_(x, y)`. Script Editor uses the first form only when the call has a target, such as `x's foo:1` or `my foo:1`, and in the handler's own `on foo:bar:` line. A plain call prints as `foo_bar_(x, y)`.
 
+More rules for the `foo:x` form:
+
+- Underscores at the start of the name belong to the first part: `_notify_` prints as `to _notify:x`. A name with an empty part, such as `__` or `__foo__`, always prints as `__(x)`.
+- One `¬` between the target and the call keeps the form: `a's ¬` then `foo:1`. After two `¬`, the call prints as `foo_(1)`.
+- A comment after `end foo:` follows the colon with no space: `end foo:-- note`.
+
 The `foo:x bar:y` form compiles only in a script with a `use` statement, such as `use framework "Foundation"` or `use AppleScript version "2.4"`. Without one, the compiler stops at the first colon. So in run-only output of a script with no `use` statement, scriptview writes every Objective-C style call as `foo_bar_(x, y)`.
 
 ## Raw codes

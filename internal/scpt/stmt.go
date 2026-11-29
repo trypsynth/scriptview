@@ -218,7 +218,11 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 			if len(out) == 0 {
 				return line(c)
 			}
-			out[len(out)-1] += " " + c
+			if strings.HasSuffix(out[len(out)-1], ":") {
+				out[len(out)-1] += c // end foo:-- comment, as Script Editor prints it
+			} else {
+				out[len(out)-1] += " " + c
+			}
 		}
 		if len(out) == 0 {
 			if dc.hoisted[id] {
