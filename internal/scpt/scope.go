@@ -47,7 +47,11 @@ func (dc *decompState) nameAs(ref nodeID, kind termKind) string {
 			// A typed constant from an enumeration nobody in scope defines.
 			return "«constant " + rawCode(enum) + rawCode(code) + "»"
 		}
-		return dc.term(code, kind)
+		name := dc.term(code, kind)
+		if enum, ok := dc.osEnum[ref]; ok && enum == "****" && strings.HasPrefix(name, "«") {
+			return "«constant ****" + rawCode(code) + "»" // an untyped constant with no name in scope
+		}
+		return name
 	}
 	return fmt.Sprintf("<ref%d>", ref)
 }
