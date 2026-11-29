@@ -688,447 +688,481 @@ func (dc *decompState) expr(id nodeID) string {
 	if !ok {
 		return dc.litRef(id)
 	}
-
 	if op, ok := binOps[n.typ]; ok {
-		if len(n.children) < 2 {
-			return "<" + op.tok + ">"
-		}
-		if n.typ == nodeContains && n.flags&flagAltSyntax != 0 {
-			container := dc.sub(n.children[0], op.prec+1)
-			if dc.isMyCall(n.children[0]) {
-				container = dc.expr(n.children[0]) // x is in my list
-			}
-			item := dc.sub(n.children[1], op.prec)
-			if dc.isMyCall(n.children[1]) {
-				item = dc.expr(n.children[1]) // my f(x) is in L
-			}
-			return item + " is in " + container
-		}
-		if (n.typ == nodeEq || n.typ == nodeNE) && n.flags == flagPossessive {
-			// `x is running` compiles to `running of x = true`.
-			if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && len(p.children) == 2 {
-				verb := " is "
-				if n.typ == nodeNE {
-					verb = " is not "
-				}
-				return dc.expr(p.children[1]) + verb + dc.expr(p.children[0])
-			}
-		}
-		if alt, ok := opSynonyms[n.typ][n.flags]; ok {
-			op.tok = alt
-		}
-		// Script Editor parenthesizes `my f()` only as the right operand of
-		// arithmetic.
-		left, right := dc.sub(n.children[0], op.prec), dc.sub(n.children[1], op.prec+1)
-		if n.typ == nodePow { // ^ groups to the right: (x ^ 2) ^ 0.5, x ^ 2 ^ 0.5
-			left, right = dc.sub(n.children[0], op.prec+1), dc.sub(n.children[1], op.prec)
-		}
-		if dc.fromBytecode {
-			// (f of x from a) & (f of x from b): a labeled call takes the
-			// rest of the line as its parameters.
-			if dc.isLabeledCall(n.children[0]) {
-				left = "(" + left + ")"
-			}
-			if dc.isLabeledCall(n.children[1]) {
-				right = "(" + right + ")"
-			}
-		}
-		if l, ok := binOps[dc.nodes[n.children[0]].typ]; ok && (op.prec == 3 || op.prec == 4) && l.prec == op.prec {
-			left = "(" + left + ")" // comparisons don't chain: (x = "") = false
-		}
-		if op.prec >= 7 { // Script Editor parenthesizes references in arithmetic
-			if dc.isArithRef(n.children[0]) {
-				left = "(" + left + ")"
-			}
-			if dc.isArithRef(n.children[1]) {
-				right = "(" + right + ")"
-			}
-		}
-		if r, ok := dc.nodes[n.children[1]]; ok && op.prec >= 8 && r.typ == nodeCall && !dc.isBuiltin(child0(r)) {
-			right = "(" + right + ")" // 2 * (f(x))
-		}
-		if dc.isMyCall(n.children[0]) && op.prec < 7 {
-			left = dc.expr(n.children[0])
-		}
-		if dc.isMyCall(n.children[1]) && op.prec < 7 {
-			right = dc.expr(n.children[1])
-		}
-		if n.typ == nodeStartsWith || n.typ == nodeEndsWith || n.typ == nodeContains { // coercions tested for containment
-			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeCoerce {
-				left = "(" + dc.expr(n.children[0]) + ")"
-			}
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeCoerce {
-				right = "(" + dc.expr(n.children[1]) + ")"
-			}
-		}
-		return left + " " + op.tok + " " + right
+		return dc.binaryExpr(n, op)
 	}
-
 	switch n.typ {
 	case nodeVar: // variable reference
 		if len(n.children) == 0 {
 			return "<var>"
 		}
 		return dc.name(n.children[0])
-
 	case nodeLiteral:
 		return dc.litExpr(n)
-
 	case nodeCall:
 		dc.curCall = id
 		return dc.callExpr(n)
-
 	case nodeLine: // source-level wrapper: parentheses and/or the article "the"
-		ch := firstPositive(n)
-		if ch == 0 {
-			return "()"
-		}
-		// Breaks inside a continued expression indent one level deeper.
-		deepen := n.flags&(flagContinuation|flagPossessive) == flagContinuation
-		if deepen {
-			dc.contDepth++
-		}
-		inner := dc.expr(ch)
-		if deepen {
-			dc.contDepth--
-		}
-		if n.flags&flagThe != 0 {
-			inner = "the " + inner
-		}
-		if n.flags&flagParens != 0 {
-			inner = "(" + inner + ")"
-		}
-		if n.flags&flagContinuation != 0 {
-			if n.flags&flagPossessive != 0 {
-				inner += dc.contMark() // `¬` after this expression
-			} else {
-				inner = dc.contMark() + inner // `¬` before it
-			}
-		}
-		return inner
-
+		return dc.lineExpr(n)
 	case nodeNot: // not — folded into "does not contain", "is not in", …
-		if inner, ok := dc.nodes[child(n, 0)]; ok && len(inner.children) == 2 {
-			a, b := inner.children[0], inner.children[1]
-			verb := ""
-			switch {
-			case inner.typ == nodeContains && inner.flags&flagAltSyntax != 0:
-				a, b, verb = b, a, "is not in"
-			case inner.typ == nodeContains:
-				verb = "does not contain"
-			case inner.typ == nodeEndsWith:
-				verb = "does not end with"
-			case inner.typ == nodeStartsWith && inner.flags == flagThe:
-				verb = "does not begin with"
-			case inner.typ == nodeStartsWith:
-				verb = "does not start with"
-			}
-			if verb != "" {
-				p := binOps[inner.typ].prec
-				left := dc.sub(a, p)
-				if dc.isMyCall(a) {
-					left = dc.expr(a)
-				}
-				right := dc.sub(b, p+1)
-				if dc.isMyCall(b) {
-					right = dc.expr(b) // x is not in my list
-				}
-				return left + " " + verb + " " + right
-			}
-		}
-		if dc.isMyCall(child(n, 0)) {
-			return "not " + dc.expr(child(n, 0)) // not my f()
-		}
-		if dc.isCommand(child(n, 0)) {
-			return "not (" + dc.expr(child(n, 0)) + ")" // not (exists x)
-		}
-		return "not " + dc.sub(child(n, 0), precNot)
-
+		return dc.notExpr(n)
 	case nodeNegate: // unary minus
-		if c, ok := dc.nodes[child(n, 0)]; ok && (dc.isOfRef(child(n, 0)) || c.typ == nodeCall) {
-			return "-(" + dc.expr(child(n, 0)) + ")" // -(length of s), -(f(x))
-		}
-		return "-" + dc.sub(child(n, 0), precAtom)
-
+		return dc.negateExpr(n)
 	case nodeCoerce: // coercion: [value, class]
-		if len(n.children) < 2 {
-			return "<as>"
-		}
-		left := dc.sub(n.children[0], precAs)
-		if dc.beta {
-			// Beta files store no parentheses, and as binds tighter than
-			// the arithmetic operators other than ^.
-			left = dc.sub(n.children[0], binOps[nodePow].prec)
-			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeOf {
-				left = "(" + left + ")" // (word after selection) as styled text
-			}
-		}
-		if dc.isMyCall(n.children[0]) {
-			left = dc.expr(n.children[0])
-		}
-		return left + " as " + dc.expr(n.children[1])
-
+		return dc.coerceExpr(n)
 	case nodeOf: // property/element "of": [part, container]
-		if len(n.children) < 2 {
-			return "<of>"
-		}
-		if n.flags&(flagPossessive|flagAltSyntax) != 0 {
-			dc.targetCall(n.children[0]) // a call with a target: x's foo:y, my foo:y
-		}
-		if c, ok := dc.nodes[dc.unwrapBreak(n.children[1])]; ok && c.typ == nodeMe && n.flags&flagAltSyntax != 0 {
-			// A `¬` break before `my` wraps `me`; Script Editor drops it.
-			p, ok := dc.nodes[n.children[0]]
-			parens := ok && (binOps[p.typ].tok != "" || (p.typ == nodeOf && dc.isInterleavedCall(child0(p))))
-			saved := dc.inMy
-			dc.inMy = parens
-			part := dc.expr(n.children[0])
-			dc.inMy = saved
-			if parens {
-				part = "(" + part + ")"
-			}
-			return "my " + part
-		}
-		if n.flags&flagPossessive != 0 {
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
-				if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" {
-					part := dc.expr(n.children[0])
-					if dc.fromBytecode && strings.HasPrefix(part, "«") {
-						// Alone, «class x» compiles as a class; its keeps
-						// it a property when the app's dictionary is missing.
-						return "its " + part
-					}
-					return part // name: a property of the tell target
-				}
-				return "its " + dc.expr(n.children[0]) // its file: file alone is the class
-			}
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt {
-				if n.flags&flagAltSyntax != 0 {
-					return "it's " + dc.expr(n.children[0]) // kept by old compilers
-				}
-				if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && dc.isInterleavedCall(child0(p)) {
-					return "its (" + dc.expr(n.children[0]) + ")"
-				}
-				return "its " + dc.expr(n.children[0])
-			}
-			inMy := dc.inMy
-			dc.inMy = false
-			container := dc.expr(n.children[1])
-			dc.inMy = inMy
-			if c, ok := dc.nodes[n.children[1]]; ok && (c.typ == nodeCoerce || binOps[c.typ].tok != "" || dc.isCommand(n.children[1]) || dc.isOfRef(n.children[1]) && c.flags&flagPossessive == 0 && dc.isTargetedCall(n.children[0])) {
-				container = "(" + container + ")" // (a & b)'s length, (class "X" of y)'s f()
-			} else if ok && !inMy && c.typ != nodeLine && dc.endsInInterleavedCall(n.children[1]) {
-				container = "(" + container + ")" // (x's foo:y)'s bar
-			}
-			return container + "'s " + dc.expr(n.children[0])
-		}
-		if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
-			// Insertion location: `before x`, `after x`, `front of x`, `back of x`.
-			words := map[byte]string{nodeBefore: "before ", nodeAfter: "after "}
-			if p.flags&flagThe != 0 {
-				words = map[byte]string{nodeBefore: "front of ", nodeAfter: "back of "}
-			}
-			prefix := ""
-			if c := child0(p); dc.osCode[c] != "" && dc.osCode[c] != "insl" {
-				prefix = dc.className(c) + " " // insertion point before x
-			}
-			return prefix + words[p.typ] + dc.expr(n.children[1])
-		}
-		container := dc.expr(n.children[1])
-		if c, ok := dc.nodes[n.children[1]]; dc.isCommand(n.children[1]) || dc.isLabeledCall(n.children[1]) || dc.endsInInterleavedCall(n.children[1]) || ok && (c.typ == nodeCoerce || c.typ == nodeWhose || c.typ == nodeRefTo || binOps[c.typ].tok != "") {
-			container = "(" + container + ")" // hours of (current date), x of (a & b), item 2 of (f of x by y)
-		}
-		part := dc.expr(n.children[0])
-		if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeLiteral && dc.osCode[child0(p)] != "" {
-			part = dc.nameAs(child0(p), kindProperty) // old compilers: a literal property code
-		}
-		if n.flags&flagThe != 0 {
-			return part + " in " + container
-		}
-		if dc.propertyRefs[id] && strings.HasPrefix(part, "«class ") && dc.isAppLiteral(n.children[1]) {
-			// «class x» of application "A" compiles to a constant reference
-			// when A's dictionary is missing; «property x» stays a property.
-			part = "«property " + strings.TrimPrefix(part, "«class ")
-		}
-		return part + " of " + container
-
+		return dc.ofExpr(id, n)
 	case nodeSet: // assignment in expression context — its value
 		return dc.expr(child(n, 0))
-
 	case nodeProp: // property or class name
 		if len(n.children) == 0 {
 			return "<ref>"
 		}
 		return dc.name(n.children[0])
-
 	case nodeEvery: // every <class>
-		if len(n.children) == 0 {
-			return "every <>"
-		}
-		if n.flags&flagAltSyntax != 0 {
-			return dc.pluralOf(n.children[0])
-		}
-		return "every " + dc.className(n.children[0])
-
+		return dc.everyExpr(n)
 	case nodeSome: // some <class>
 		return "some " + dc.className(child0(n))
-
 	case nodeMiddle: // middle <class>
 		return "middle " + dc.className(child0(n))
-
 	case nodeIndex: // <class> <index>
-		if len(n.children) < 2 {
-			return "<elem>"
-		}
-		if dc.osCode[n.children[0]] == "capp" {
-			if lit, ok := dc.nodes[n.children[1]]; ok && lit.typ == nodeLiteral {
-				if t, ok := dc.wrappedText(child0(lit)); ok {
-					if renamed, ok := scopeAliases[t]; ok {
-						return "application " + quoteAS(renamed)
-					}
-				}
-			}
-		}
-		if n.flags&flagNumericOrdinal != 0 {
-			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
-				if v, ok := dc.intByRef[idx.children[0]]; ok && v > 0 {
-					return numericOrdinal(v) + " " + dc.className(n.children[0])
-				}
-			}
-		}
-		if n.flags&(flagAltSyntax|flagThe) != 0 {
-			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
-				if v, ok := dc.intByRef[idx.children[0]]; ok {
-					words := ordinals
-					if n.flags&flagThe != 0 {
-						words = map[int]string{1: "front", -1: "back"}
-					}
-					if w := words[v]; w != "" {
-						return w + " " + dc.className(n.children[0])
-					}
-				}
-			}
-		}
-		class := dc.className(n.children[0])
-		if dc.osCode[n.children[0]] == "****" {
-			class = "any" // any button: anything, indexed by a class
-		}
-		if dc.isOfRef(n.children[1]) {
-			// column (item i of L) of …: unparenthesized, the of would
-			// apply to the whole element reference.
-			return class + " (" + dc.expr(n.children[1]) + ")"
-		}
-		return class + " " + dc.sub(n.children[1], precAtom)
-
+		return dc.indexExpr(n)
 	case nodeRange: // <class> <from> thru <to>
-		if len(n.children) < 3 {
-			return "<range>"
-		}
-		cls := dc.pluralOf(n.children[0])
-		if strings.HasPrefix(cls, "every «") {
-			cls = strings.TrimPrefix(cls, "every ") // raw codes: «class x» 1 thru 2
-		}
-		if n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
-			// `characters from x to y`; with two numbers it prints as thru.
-			return cls + " from " + dc.sub(n.children[1], precAtom) + " to " + dc.sub(n.children[2], precAtom)
-		}
-		thru := " thru "
-		if n.flags&flagAltSyntax != 0 {
-			thru = " through "
-		}
-		return cls + " " + dc.rangeBound(n.children[1], n.children[0]) + thru + dc.rangeBound(n.children[2], n.children[0])
-
+		return dc.rangeExpr(n)
 	case nodeEnd:
 		if n.flags&flagThe != 0 {
 			return "back" // make new … at back
 		}
 		return "end"
-
 	case nodeMe:
 		return "me"
-
 	case nodeTell: // bytecode decompiler: a tell used as a value
 		return "(tell " + dc.expr(child(n, 1)) + " to " + dc.expr(child(n, 0)) + ")"
-
 	case nodeOptionalParam: // bytecode decompiler: optional parameter `x as class : default`
 		return dc.expr(child(n, 0)) + " : " + dc.expr(child(n, 1))
-
 	case nodeIt:
 		return "it"
-
 	case nodeContinue: // continue: pass a call to the parent script
 		dc.targetCall(child(n, 0)) // continue initWithFrame:frame
 		return "continue " + dc.expr(child(n, 0))
-
 	case nodeGet: // get
 		return "get " + dc.expr(child(n, 0))
-
 	case nodeBeginning:
 		if n.flags&flagThe != 0 {
 			return "front" // make new … at front
 		}
 		return "beginning"
-
 	case nodeKey: // <class> id <value>
-		if len(n.children) < 2 {
-			return "<by-id>"
-		}
-		form := " id "
-		if len(n.children) > 2 {
-			switch dc.osCode[n.children[2]] {
-			case "name":
-				form = " named "
-			case "indx":
-				form = " index "
-			}
-		}
-		if dc.isOfRef(n.children[1]) {
-			return dc.className(n.children[0]) + form + "(" + dc.expr(n.children[1]) + ")" // row id (item i of L)
-		}
-		return dc.className(n.children[0]) + form + dc.sub(n.children[1], precAtom)
-
+		return dc.keyExpr(n)
 	case nodeRefTo:
 		if c, ok := dc.nodes[child(n, 0)]; ok && c.typ == nodeWhose {
 			return "a reference to (" + dc.expr(child(n, 0)) + ")" // a reference to (first item whose …)
 		}
 		return "a reference to " + dc.expr(child(n, 0))
-
 	case nodeWhose: // filter: every X whose condition
-		if len(n.children) < 2 {
-			return "<filter>"
-		}
-		kw := " whose "
-		switch {
-		case n.flags&flagAltSyntax != 0:
-			kw = " where "
-		case n.flags&flagPossessive != 0:
-			kw = " that "
-		}
-		return dc.expr(n.children[0]) + kw + dc.expr(n.children[1])
-
+		return dc.whoseExpr(n)
 	case nodeList: // list literal: children[0] is a cons chain
 		return "{" + dc.joinItems(child(n, 0)) + "}"
-
 	case nodeLinkedList: // list literal written with brackets
 		return "[" + dc.joinItems(child(n, 0)) + "]"
-
 	case nodeRecord: // record literal: children[0] is a chain of [key, value, next] cells
-		var fields []string
-		ref := child(n, 0)
-		seen := make(map[nodeID]bool)
-		for ref > 0 && !seen[ref] {
-			seen[ref] = true
-			cell, ok := dc.paramMap[ref]
-			if !ok || len(cell) != 3 {
-				break
-			}
-			fields = append(fields, dc.name(cell[0])+":"+dc.expr(cell[1]))
-			ref = cell[2]
-		}
-		return "{" + strings.Join(fields, ", ") + "}"
-
+		return dc.recordExpr(n)
 	default:
 		return fmt.Sprintf("<%c%d>", n.typ, id)
 	}
+}
+
+// binaryExpr renders a binary operator such as x + y or a contains b.
+func (dc *decompState) binaryExpr(n nodeRec, op binOp) string {
+	if len(n.children) < 2 {
+		return "<" + op.tok + ">"
+	}
+	if n.typ == nodeContains && n.flags&flagAltSyntax != 0 {
+		container := dc.sub(n.children[0], op.prec+1)
+		if dc.isMyCall(n.children[0]) {
+			container = dc.expr(n.children[0]) // x is in my list
+		}
+		item := dc.sub(n.children[1], op.prec)
+		if dc.isMyCall(n.children[1]) {
+			item = dc.expr(n.children[1]) // my f(x) is in L
+		}
+		return item + " is in " + container
+	}
+	if (n.typ == nodeEq || n.typ == nodeNE) && n.flags == flagPossessive {
+		// `x is running` compiles to `running of x = true`.
+		if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && len(p.children) == 2 {
+			verb := " is "
+			if n.typ == nodeNE {
+				verb = " is not "
+			}
+			return dc.expr(p.children[1]) + verb + dc.expr(p.children[0])
+		}
+	}
+	if alt, ok := opSynonyms[n.typ][n.flags]; ok {
+		op.tok = alt
+	}
+	// Script Editor parenthesizes `my f()` only as the right operand of
+	// arithmetic.
+	left, right := dc.sub(n.children[0], op.prec), dc.sub(n.children[1], op.prec+1)
+	if n.typ == nodePow { // ^ groups to the right: (x ^ 2) ^ 0.5, x ^ 2 ^ 0.5
+		left, right = dc.sub(n.children[0], op.prec+1), dc.sub(n.children[1], op.prec)
+	}
+	if dc.fromBytecode {
+		// (f of x from a) & (f of x from b): a labeled call takes the
+		// rest of the line as its parameters.
+		if dc.isLabeledCall(n.children[0]) {
+			left = "(" + left + ")"
+		}
+		if dc.isLabeledCall(n.children[1]) {
+			right = "(" + right + ")"
+		}
+	}
+	if l, ok := binOps[dc.nodes[n.children[0]].typ]; ok && (op.prec == 3 || op.prec == 4) && l.prec == op.prec {
+		left = "(" + left + ")" // comparisons don't chain: (x = "") = false
+	}
+	if op.prec >= 7 { // Script Editor parenthesizes references in arithmetic
+		if dc.isArithRef(n.children[0]) {
+			left = "(" + left + ")"
+		}
+		if dc.isArithRef(n.children[1]) {
+			right = "(" + right + ")"
+		}
+	}
+	if r, ok := dc.nodes[n.children[1]]; ok && op.prec >= 8 && r.typ == nodeCall && !dc.isBuiltin(child0(r)) {
+		right = "(" + right + ")" // 2 * (f(x))
+	}
+	if dc.isMyCall(n.children[0]) && op.prec < 7 {
+		left = dc.expr(n.children[0])
+	}
+	if dc.isMyCall(n.children[1]) && op.prec < 7 {
+		right = dc.expr(n.children[1])
+	}
+	if n.typ == nodeStartsWith || n.typ == nodeEndsWith || n.typ == nodeContains { // coercions tested for containment
+		if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeCoerce {
+			left = "(" + dc.expr(n.children[0]) + ")"
+		}
+		if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeCoerce {
+			right = "(" + dc.expr(n.children[1]) + ")"
+		}
+	}
+	return left + " " + op.tok + " " + right
+}
+
+// lineExpr renders a source-level wrapper: parentheses, the article "the", or a `¬` break.
+func (dc *decompState) lineExpr(n nodeRec) string {
+	ch := firstPositive(n)
+	if ch == 0 {
+		return "()"
+	}
+	// Breaks inside a continued expression indent one level deeper.
+	deepen := n.flags&(flagContinuation|flagPossessive) == flagContinuation
+	if deepen {
+		dc.contDepth++
+	}
+	inner := dc.expr(ch)
+	if deepen {
+		dc.contDepth--
+	}
+	if n.flags&flagThe != 0 {
+		inner = "the " + inner
+	}
+	if n.flags&flagParens != 0 {
+		inner = "(" + inner + ")"
+	}
+	if n.flags&flagContinuation != 0 {
+		if n.flags&flagPossessive != 0 {
+			inner += dc.contMark() // `¬` after this expression
+		} else {
+			inner = dc.contMark() + inner // `¬` before it
+		}
+	}
+	return inner
+}
+
+// notExpr renders not, folded into "does not contain", "is not in", and so on.
+func (dc *decompState) notExpr(n nodeRec) string {
+	if inner, ok := dc.nodes[child(n, 0)]; ok && len(inner.children) == 2 {
+		a, b := inner.children[0], inner.children[1]
+		verb := ""
+		switch {
+		case inner.typ == nodeContains && inner.flags&flagAltSyntax != 0:
+			a, b, verb = b, a, "is not in"
+		case inner.typ == nodeContains:
+			verb = "does not contain"
+		case inner.typ == nodeEndsWith:
+			verb = "does not end with"
+		case inner.typ == nodeStartsWith && inner.flags == flagThe:
+			verb = "does not begin with"
+		case inner.typ == nodeStartsWith:
+			verb = "does not start with"
+		}
+		if verb != "" {
+			p := binOps[inner.typ].prec
+			left := dc.sub(a, p)
+			if dc.isMyCall(a) {
+				left = dc.expr(a)
+			}
+			right := dc.sub(b, p+1)
+			if dc.isMyCall(b) {
+				right = dc.expr(b) // x is not in my list
+			}
+			return left + " " + verb + " " + right
+		}
+	}
+	if dc.isMyCall(child(n, 0)) {
+		return "not " + dc.expr(child(n, 0)) // not my f()
+	}
+	if dc.isCommand(child(n, 0)) {
+		return "not (" + dc.expr(child(n, 0)) + ")" // not (exists x)
+	}
+	return "not " + dc.sub(child(n, 0), precNot)
+}
+
+// negateExpr renders a unary minus.
+func (dc *decompState) negateExpr(n nodeRec) string {
+	if c, ok := dc.nodes[child(n, 0)]; ok && (dc.isOfRef(child(n, 0)) || c.typ == nodeCall) {
+		return "-(" + dc.expr(child(n, 0)) + ")" // -(length of s), -(f(x))
+	}
+	return "-" + dc.sub(child(n, 0), precAtom)
+}
+
+// coerceExpr renders a coercion: value as class.
+func (dc *decompState) coerceExpr(n nodeRec) string {
+	if len(n.children) < 2 {
+		return "<as>"
+	}
+	left := dc.sub(n.children[0], precAs)
+	if dc.beta {
+		// Beta files store no parentheses, and as binds tighter than
+		// the arithmetic operators other than ^.
+		left = dc.sub(n.children[0], binOps[nodePow].prec)
+		if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeOf {
+			left = "(" + left + ")" // (word after selection) as styled text
+		}
+	}
+	if dc.isMyCall(n.children[0]) {
+		left = dc.expr(n.children[0])
+	}
+	return left + " as " + dc.expr(n.children[1])
+}
+
+// ofExpr renders a property or element of a container: part of container.
+func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
+	if len(n.children) < 2 {
+		return "<of>"
+	}
+	if n.flags&(flagPossessive|flagAltSyntax) != 0 {
+		dc.targetCall(n.children[0]) // a call with a target: x's foo:y, my foo:y
+	}
+	if c, ok := dc.nodes[dc.unwrapBreak(n.children[1])]; ok && c.typ == nodeMe && n.flags&flagAltSyntax != 0 {
+		// A `¬` break before `my` wraps `me`; Script Editor drops it.
+		p, ok := dc.nodes[n.children[0]]
+		parens := ok && (binOps[p.typ].tok != "" || (p.typ == nodeOf && dc.isInterleavedCall(child0(p))))
+		saved := dc.inMy
+		dc.inMy = parens
+		part := dc.expr(n.children[0])
+		dc.inMy = saved
+		if parens {
+			part = "(" + part + ")"
+		}
+		return "my " + part
+	}
+	if n.flags&flagPossessive != 0 {
+		return dc.possessiveExpr(n)
+	}
+	if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
+		// Insertion location: `before x`, `after x`, `front of x`, `back of x`.
+		words := map[byte]string{nodeBefore: "before ", nodeAfter: "after "}
+		if p.flags&flagThe != 0 {
+			words = map[byte]string{nodeBefore: "front of ", nodeAfter: "back of "}
+		}
+		prefix := ""
+		if c := child0(p); dc.osCode[c] != "" && dc.osCode[c] != "insl" {
+			prefix = dc.className(c) + " " // insertion point before x
+		}
+		return prefix + words[p.typ] + dc.expr(n.children[1])
+	}
+	container := dc.expr(n.children[1])
+	if c, ok := dc.nodes[n.children[1]]; dc.isCommand(n.children[1]) || dc.isLabeledCall(n.children[1]) || dc.endsInInterleavedCall(n.children[1]) || ok && (c.typ == nodeCoerce || c.typ == nodeWhose || c.typ == nodeRefTo || binOps[c.typ].tok != "") {
+		container = "(" + container + ")" // hours of (current date), x of (a & b), item 2 of (f of x by y)
+	}
+	part := dc.expr(n.children[0])
+	if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeLiteral && dc.osCode[child0(p)] != "" {
+		part = dc.nameAs(child0(p), kindProperty) // old compilers: a literal property code
+	}
+	if n.flags&flagThe != 0 {
+		return part + " in " + container
+	}
+	if dc.propertyRefs[id] && strings.HasPrefix(part, "«class ") && dc.isAppLiteral(n.children[1]) {
+		// «class x» of application "A" compiles to a constant reference
+		// when A's dictionary is missing; «property x» stays a property.
+		part = "«property " + strings.TrimPrefix(part, "«class ")
+	}
+	return part + " of " + container
+}
+
+// possessiveExpr renders an of reference written as x's part, its part, or a bare property of the tell target.
+func (dc *decompState) possessiveExpr(n nodeRec) string {
+	if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
+		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" {
+			part := dc.expr(n.children[0])
+			if dc.fromBytecode && strings.HasPrefix(part, "«") {
+				// Alone, «class x» compiles as a class; its keeps
+				// it a property when the app's dictionary is missing.
+				return "its " + part
+			}
+			return part // name: a property of the tell target
+		}
+		return "its " + dc.expr(n.children[0]) // its file: file alone is the class
+	}
+	if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt {
+		if n.flags&flagAltSyntax != 0 {
+			return "it's " + dc.expr(n.children[0]) // kept by old compilers
+		}
+		if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && dc.isInterleavedCall(child0(p)) {
+			return "its (" + dc.expr(n.children[0]) + ")"
+		}
+		return "its " + dc.expr(n.children[0])
+	}
+	inMy := dc.inMy
+	dc.inMy = false
+	container := dc.expr(n.children[1])
+	dc.inMy = inMy
+	if c, ok := dc.nodes[n.children[1]]; ok && (c.typ == nodeCoerce || binOps[c.typ].tok != "" || dc.isCommand(n.children[1]) || dc.isOfRef(n.children[1]) && c.flags&flagPossessive == 0 && dc.isTargetedCall(n.children[0])) {
+		container = "(" + container + ")" // (a & b)'s length, (class "X" of y)'s f()
+	} else if ok && !inMy && c.typ != nodeLine && dc.endsInInterleavedCall(n.children[1]) {
+		container = "(" + container + ")" // (x's foo:y)'s bar
+	}
+	return container + "'s " + dc.expr(n.children[0])
+}
+
+// everyExpr renders every class, or its plural.
+func (dc *decompState) everyExpr(n nodeRec) string {
+	if len(n.children) == 0 {
+		return "every <>"
+	}
+	if n.flags&flagAltSyntax != 0 {
+		return dc.pluralOf(n.children[0])
+	}
+	return "every " + dc.className(n.children[0])
+}
+
+// indexExpr renders an element by index: class index, first class, and so on.
+func (dc *decompState) indexExpr(n nodeRec) string {
+	if len(n.children) < 2 {
+		return "<elem>"
+	}
+	if dc.osCode[n.children[0]] == "capp" {
+		if lit, ok := dc.nodes[n.children[1]]; ok && lit.typ == nodeLiteral {
+			if t, ok := dc.wrappedText(child0(lit)); ok {
+				if renamed, ok := scopeAliases[t]; ok {
+					return "application " + quoteAS(renamed)
+				}
+			}
+		}
+	}
+	if n.flags&flagNumericOrdinal != 0 {
+		if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
+			if v, ok := dc.intByRef[idx.children[0]]; ok && v > 0 {
+				return numericOrdinal(v) + " " + dc.className(n.children[0])
+			}
+		}
+	}
+	if n.flags&(flagAltSyntax|flagThe) != 0 {
+		if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
+			if v, ok := dc.intByRef[idx.children[0]]; ok {
+				words := ordinals
+				if n.flags&flagThe != 0 {
+					words = map[int]string{1: "front", -1: "back"}
+				}
+				if w := words[v]; w != "" {
+					return w + " " + dc.className(n.children[0])
+				}
+			}
+		}
+	}
+	class := dc.className(n.children[0])
+	if dc.osCode[n.children[0]] == "****" {
+		class = "any" // any button: anything, indexed by a class
+	}
+	if dc.isOfRef(n.children[1]) {
+		// column (item i of L) of …: unparenthesized, the of would
+		// apply to the whole element reference.
+		return class + " (" + dc.expr(n.children[1]) + ")"
+	}
+	return class + " " + dc.sub(n.children[1], precAtom)
+}
+
+// rangeExpr renders a range of elements: class from thru to.
+func (dc *decompState) rangeExpr(n nodeRec) string {
+	if len(n.children) < 3 {
+		return "<range>"
+	}
+	cls := dc.pluralOf(n.children[0])
+	if strings.HasPrefix(cls, "every «") {
+		cls = strings.TrimPrefix(cls, "every ") // raw codes: «class x» 1 thru 2
+	}
+	if n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
+		// `characters from x to y`; with two numbers it prints as thru.
+		return cls + " from " + dc.sub(n.children[1], precAtom) + " to " + dc.sub(n.children[2], precAtom)
+	}
+	thru := " thru "
+	if n.flags&flagAltSyntax != 0 {
+		thru = " through "
+	}
+	return cls + " " + dc.rangeBound(n.children[1], n.children[0]) + thru + dc.rangeBound(n.children[2], n.children[0])
+}
+
+// keyExpr renders an element by key: class id x, class named x.
+func (dc *decompState) keyExpr(n nodeRec) string {
+	if len(n.children) < 2 {
+		return "<by-id>"
+	}
+	form := " id "
+	if len(n.children) > 2 {
+		switch dc.osCode[n.children[2]] {
+		case "name":
+			form = " named "
+		case "indx":
+			form = " index "
+		}
+	}
+	if dc.isOfRef(n.children[1]) {
+		return dc.className(n.children[0]) + form + "(" + dc.expr(n.children[1]) + ")" // row id (item i of L)
+	}
+	return dc.className(n.children[0]) + form + dc.sub(n.children[1], precAtom)
+}
+
+// whoseExpr renders a filter: every X whose condition.
+func (dc *decompState) whoseExpr(n nodeRec) string {
+	if len(n.children) < 2 {
+		return "<filter>"
+	}
+	kw := " whose "
+	switch {
+	case n.flags&flagAltSyntax != 0:
+		kw = " where "
+	case n.flags&flagPossessive != 0:
+		kw = " that "
+	}
+	return dc.expr(n.children[0]) + kw + dc.expr(n.children[1])
+}
+
+// recordExpr renders a record literal from its chain of [key, value, next] cells.
+func (dc *decompState) recordExpr(n nodeRec) string {
+	var fields []string
+	ref := child(n, 0)
+	seen := make(map[nodeID]bool)
+	for ref > 0 && !seen[ref] {
+		seen[ref] = true
+		cell, ok := dc.paramMap[ref]
+		if !ok || len(cell) != 3 {
+			break
+		}
+		fields = append(fields, dc.name(cell[0])+":"+dc.expr(cell[1]))
+		ref = cell[2]
+	}
+	return "{" + strings.Join(fields, ", ") + "}"
 }
 
 // sub renders child id, parenthesizing it if it is an operator binding
