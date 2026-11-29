@@ -107,7 +107,7 @@ func (dc *decompState) tellStmt(n nodeRec, depth int) []string {
 		if brk {
 			dc.contDepth++
 		}
-		inner := dc.stmt(n.children[0], 0)
+		inner := dc.brokenBody(n.children[0], brk)
 		if brk {
 			dc.contDepth--
 		}
@@ -385,6 +385,16 @@ func (dc *decompState) stmtBreak(id nodeID) bool {
 	return ok && n.typ == 'l' && n.flags&flagContinuation != 0
 }
 
+// brokenBody renders the statement after a one-line `tell … to` or `if …
+// then`. After `to ¬` the body's own first break is already printed, so a
+// body of more breaks starts at the next one.
+func (dc *decompState) brokenBody(id nodeID, brk bool) []string {
+	if n, ok := dc.nodes[id]; ok && brk && dc.isContinuedExpr(n) {
+		return []string{dc.expr(child0(n))}
+	}
+	return dc.stmt(id, 0)
+}
+
 // isContinuedExpr reports whether statement 'l' node n, which has no comment,
 // holds an expression that starts after `¬` line breaks.
 func (dc *decompState) isContinuedExpr(n nodeRec) bool {
@@ -468,7 +478,7 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 		if brk {
 			dc.contDepth++
 		}
-		body := dc.stmt(n.children[1], 0)
+		body := dc.brokenBody(n.children[1], brk)
 		if brk {
 			dc.contDepth--
 		}
