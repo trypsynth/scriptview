@@ -166,6 +166,11 @@ const (
 	commentHash       = 6     // # …
 	commentHeaderHash = 7     // # … on the header line
 	flagThe           = 0x100 // 'l': article "the"; 'n': "in" for "of"; '4': front/back
+	// Two-bit forms: '=' written as `is`, and 'I' written after its
+	// argument, as in `x exists`.
+	flagIsForm = flagAltSyntax | flagPossessive
+	// The `comes before` and `comes after` forms of the comparisons.
+	flagComesForm = flagThe | flagAltSyntax
 	// flagImplicitIts marks a bytecode `its x` where `its` is needed only
 	// if x alone would name a class (not a flag compilers write).
 	flagImplicitIts = 0x8000

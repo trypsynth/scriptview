@@ -111,7 +111,7 @@ func (dc *decompState) callExpr(n nodeRec) string {
 	defer func() { dc.cmdLabels = saved }()
 	if args := dc.commandArgs(n); args != "" {
 		if n.flags&flagAltSyntax != 0 {
-			if n.flags&3 == 3 {
+			if n.flags&flagIsForm == flagIsForm {
 				// Postfix form: x exists, x count, end run. Keyword
 				// parameters follow the name: x «event …» given ….
 				direct, rest := dc.commandParts(n)
@@ -637,13 +637,13 @@ var binOps = map[byte]binOp{
 // opSynonyms maps (operator node type, header flags) to the English spelling
 // the source used, e.g. "is" or "comes before" instead of a symbol.
 var opSynonyms = map[byte]map[uint16]string{
-	nodeEq:         {0x0003: "is", 0x0001: "is equal to"},
-	nodeNE:         {0x0100: "is not", 0x0001: "is not equal to"},
-	nodeLT:         {0x0001: "is less than", 0x0101: "comes before", 0x0100: "is not greater than or equal to"},
-	nodeGT:         {0x0001: "is greater than", 0x0101: "comes after", 0x0100: "is not less than or equal to"},
-	nodeLE:         {0x0001: "is less than or equal to", 0x0100: "is not greater than", 0x0101: "does not come after"},
-	nodeGE:         {0x0001: "is greater than or equal to", 0x0100: "is not less than", 0x0101: "does not come before"},
-	nodeStartsWith: {0x0100: "begins with"},
+	nodeEq:         {flagIsForm: "is", flagAltSyntax: "is equal to"},
+	nodeNE:         {flagThe: "is not", flagAltSyntax: "is not equal to"},
+	nodeLT:         {flagAltSyntax: "is less than", flagComesForm: "comes before", flagThe: "is not greater than or equal to"},
+	nodeGT:         {flagAltSyntax: "is greater than", flagComesForm: "comes after", flagThe: "is not less than or equal to"},
+	nodeLE:         {flagAltSyntax: "is less than or equal to", flagThe: "is not greater than", flagComesForm: "does not come after"},
+	nodeGE:         {flagAltSyntax: "is greater than or equal to", flagThe: "is not less than", flagComesForm: "does not come before"},
+	nodeStartsWith: {flagThe: "begins with"},
 }
 
 // ordinals names the element indexes AppleScript prints as words.
@@ -818,7 +818,7 @@ func (dc *decompState) expr(id nodeID) string {
 				verb = "does not contain"
 			case inner.typ == nodeEndsWith:
 				verb = "does not end with"
-			case inner.typ == nodeStartsWith && inner.flags == 0x100:
+			case inner.typ == nodeStartsWith && inner.flags == flagThe:
 				verb = "does not begin with"
 			case inner.typ == nodeStartsWith:
 				verb = "does not start with"

@@ -79,7 +79,7 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 	case nodeEq, nodeNE: // is, is equal to; is not, isn't equal to
 		switch {
 		case f == 1 && kind == nodeEq:
-			return 3
+			return flagIsForm
 		case f == 1:
 			return flagThe
 		case f == 3:
@@ -88,12 +88,12 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 		return 0
 	case nodeLT: // comes before
 		if f == 3 {
-			return 0x101
+			return flagComesForm
 		}
 		return 0
 	case nodeGT: // comes after
 		if f == 3 {
-			return 0x101
+			return flagComesForm
 		}
 		return 0
 	case nodeStartsWith: // begins with
@@ -108,7 +108,7 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 		return 0
 	case nodeCall: // a command written after its direct parameter: x exists
 		if f == 1 || f == 5 {
-			return 3
+			return flagIsForm
 		}
 		return 0
 	case nodeHandler: // `to` instead of `on`
