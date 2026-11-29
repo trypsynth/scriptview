@@ -158,7 +158,7 @@ func (dc *decompState) errorClause(n nodeRec) string {
 	const ev = "ascrerr "
 	parts := []string{"error"}
 	if msg := child(n, 1); msg != 0 {
-		parts = append(parts, dc.operand(msg))
+		parts = append(parts, dc.loopParens(msg, dc.operand(msg)))
 	}
 	for _, cell := range dc.cells(child(n, 2)) {
 		label := dc.paramLabel(ev, cell[0])
@@ -473,19 +473,19 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 			then = " then" + dc.contMark()
 		}
 		if len(body) == 1 {
-			return []string{indent + "if " + dc.expr(n.children[0]) + then + body[0]}
+			return []string{indent + "if " + dc.stmtExpr(n.children[0]) + then + body[0]}
 		}
 		if bn, ok := dc.nodes[n.children[1]]; ok && bn.typ != 'k' && len(body) > 0 {
 			// `if c then repeat …`: a compound statement follows `then`.
 			if brk { // `if c then ¬` then the compound statement one level in
-				return append([]string{indent + "if " + dc.expr(n.children[0]) + " then ¬"}, dc.stmt(n.children[1], depth+1)...)
+				return append([]string{indent + "if " + dc.stmtExpr(n.children[0]) + " then ¬"}, dc.stmt(n.children[1], depth+1)...)
 			}
 			body = dc.stmt(n.children[1], depth)
-			body[0] = indent + "if " + dc.expr(n.children[0]) + then + strings.TrimLeft(body[0], "\t")
+			body[0] = indent + "if " + dc.stmtExpr(n.children[0]) + then + strings.TrimLeft(body[0], "\t")
 			return body
 		}
 	}
-	lines := []string{dc.hdr(indent+"if "+dc.expr(n.children[0])+" then", n.children[1])}
+	lines := []string{dc.hdr(indent+"if "+dc.stmtExpr(n.children[0])+" then", n.children[1])}
 	lines = append(lines, dc.body(n.children[1], depth+1)...)
 
 	// Else-if chain.
@@ -501,7 +501,7 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 		if !ok || len(thenCell) != 2 {
 			break
 		}
-		lines = append(lines, dc.hdr(indent+"else if "+dc.expr(condCell[0])+" then", thenCell[0]))
+		lines = append(lines, dc.hdr(indent+"else if "+dc.stmtExpr(condCell[0])+" then", thenCell[0]))
 		lines = append(lines, dc.body(thenCell[0], depth+1)...)
 		ref = thenCell[1]
 	}
@@ -524,41 +524,49 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 func (dc *decompState) repeatStmt(n nodeRec, depth int) []string {
 	indent := strings.Repeat("\t", depth)
 	header := "repeat"
+	if n.typ == 'X' || n.typ == 'Y' {
+		dc.repeatWith++ // the loop's own line follows the rule too
+		defer func() { dc.repeatWith-- }()
+	}
 	switch n.typ {
 	case 'U':
-		header += " " + dc.expr(child(n, 1)) + " times"
+		header += " " + dc.stmtExpr(child(n, 1)) + " times"
 	case 'V':
-		header += " while " + dc.expr(child(n, 1))
+		header += " while " + dc.stmtExpr(child(n, 1))
 	case 'W':
-		header += " until " + dc.expr(child(n, 1))
+		header += " until " + dc.stmtExpr(child(n, 1))
 	case 'X':
 		if len(n.children) >= 3 {
 			coll := dc.expr(n.children[2])
 			if c, ok := dc.nodes[n.children[2]]; ok && (c.typ == 'e' || c.typ == '6') {
 				coll = "(" + coll + ")" // repeat with x in (get …), (every x whose …)
+			} else {
+				coll = dc.loopParens(n.children[2], coll)
 			}
 			header += " with " + dc.name(n.children[1]) + " in " + coll
 		}
 	case 'Y':
 		if len(n.children) >= 4 {
-			header += " with " + dc.name(n.children[1]) + " from " + dc.expr(n.children[2]) + " to " + dc.expr(n.children[3])
+			header += " with " + dc.name(n.children[1]) + " from " + dc.stmtExpr(n.children[2]) + " to " + dc.stmtExpr(n.children[3])
 			if by := child(n, 4); by != 0 {
-				header += " by " + dc.expr(by)
+				header += " by " + dc.stmtExpr(by)
 			}
 		}
 	}
 	lines := []string{dc.hdr(indent+header, child(n, 0))}
-	if n.typ == 'X' || n.typ == 'Y' {
-		dc.repeatWith++
-		defer func() { dc.repeatWith-- }()
-	}
 	lines = append(lines, dc.body(child(n, 0), depth+1)...)
 	return append(lines, indent+"end repeat")
 }
 
 // stmtExpr renders an expression that a statement consists of or assigns.
 func (dc *decompState) stmtExpr(id nodeID) string {
-	s := dc.expr(id)
+	return dc.loopParens(id, dc.expr(id))
+}
+
+// loopParens adds the parentheses that Script Editor puts inside `repeat
+// with` loops around an Objective-C style call or a whose filter that is a
+// whole statement, value, condition or direct parameter.
+func (dc *decompState) loopParens(id nodeID, s string) string {
 	n, ok := dc.nodes[id]
 	if !ok || dc.repeatWith == 0 {
 		return s

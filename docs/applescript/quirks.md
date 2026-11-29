@@ -24,7 +24,7 @@ scriptview also keeps parentheses around a coercion that is the direct parameter
 
 ### The `repeat with` rule
 
-Inside a `repeat with` loop, Script Editor puts parentheses around an Objective-C style call or a `whose` filter that is a whole statement, the value of a `set`, or the value of a `return`:
+Inside a `repeat with` loop, Script Editor puts parentheses around an Objective-C style call or a `whose` filter that is a whole statement, the value of a `set` or a `return`, a condition (`if`, `else if`, `repeat while`, `repeat until`), the count of `repeat n times`, or the direct parameter of a command or `error`:
 
 ```applescript
 repeat with anItem in theList
@@ -35,7 +35,7 @@ set y to anItem's objectForKey:"b"
 
 The same applies to `set h to (items of L whose it > 1)`. Other expressions, such as `item 1 of L` or `x's y`, don't get them.
 
-The rule applies at any depth inside the loop, even inside a nested `repeat 3 times`. It doesn't apply in `repeat n times`, `repeat while`, or `repeat until` loops on their own. The printer probably sets a flag when it prints the `repeat with` line and clears it only when the loop ends. scriptview copies the behavior.
+The rule applies at any depth inside the loop, even inside a nested `repeat 3 times`. It doesn't apply in `repeat n times`, `repeat while`, or `repeat until` loops on their own. The `repeat with` line follows the rule too: `repeat with y in (a's foo:1)`, `repeat with i from 1 to (a's bar:2)`. So the printer probably sets the flag before it prints that line, and clears it only when the loop ends. A labeled parameter or a list item doesn't get them: `display dialog "x" default answer a's foo:0`. scriptview copies the behavior.
 
 ### Parentheses in run-only output
 

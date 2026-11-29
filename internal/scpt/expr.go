@@ -146,6 +146,8 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 				// where `as string` would be the command's own parameter;
 				// do shell script ("x" & password), where password would be.
 				arg = "(" + arg + ")"
+			} else {
+				arg = dc.loopParens(direct, arg)
 			}
 			directPart = arg
 		} else if args := dc.argChain(direct); len(args) > 0 {
