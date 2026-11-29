@@ -175,14 +175,17 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 			given = append(given, dc.name(cell[0])+":"+dc.operand(cell[1]))
 			continue
 		}
-		if strings.HasPrefix(label, "«") && (dc.boolLit(cell[1]) == "" || dc.fromBytecode && len(given) > 0) {
-			// No terminology for this parameter: `given label:value`, naming
-			// the label code as a term when possible (e.g. string:).
+		raw := strings.HasPrefix(label, "«")
+		if raw {
+			// No terminology for this parameter: name the label code as a
+			// term when possible (string:, with number).
 			if code, ok := dc.osCode[cell[0]]; ok {
 				if name := dc.anyTerm4(code); name != "" {
 					label = name
 				}
 			}
+		}
+		if raw && (dc.boolLit(cell[1]) == "" || dc.fromBytecode && len(given) > 0) {
 			given = append(given, label+":"+dc.paramOperand(cell[1]))
 			continue
 		}

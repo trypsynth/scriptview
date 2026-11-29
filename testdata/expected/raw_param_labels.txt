@@ -1,0 +1,6 @@
+display dialog "x" default answer "" with number
+display dialog "x" default answer "" without number
+display dialog "x" with number and «class qqqq»
+«event abcdefgh» "x" with number
+«event abcdefgh» "x" with path
+«event abcdefgh» "x" with «class qqqq»
