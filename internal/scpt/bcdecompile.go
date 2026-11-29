@@ -164,18 +164,18 @@ func (b *bcBuilder) literal(v fasValue) nodeID {
 	case int:
 		r := b.ref()
 		b.out.intByRef[r] = x
-		return b.node('m', r)
+		return b.node(nodeLiteral, r)
 	case float64:
 		id := b.nextID
 		b.nextID++
 		b.out.realByID[id] = x
-		return b.node('m', id)
+		return b.node(nodeLiteral, id)
 	case bool:
 		code := "fals"
 		if x {
 			code = "true"
 		}
-		return b.node('m', b.termRef(fasCode{kind: osKindConstant, enum: "boov", code: code}))
+		return b.node(nodeLiteral, b.termRef(fasCode{kind: osKindConstant, enum: "boov", code: code}))
 	case fasText:
 		textID := b.nextID
 		b.nextID++
@@ -184,30 +184,30 @@ func (b *bcBuilder) literal(v fasValue) nodeID {
 		b.nextID++
 		b.out.wraps[wrap] = []nodeID{textID}
 		b.out.wrapType[wrap] = wrapText
-		return b.node('m', wrap)
+		return b.node(nodeLiteral, wrap)
 	case fasCode:
 		if x.kind == osKindCode {
-			return b.node('1', b.termRef(x))
+			return b.node(nodeProp, b.termRef(x))
 		}
-		return b.node('m', b.termRef(x))
+		return b.node(nodeLiteral, b.termRef(x))
 	case fasApp:
 		id := b.nextID
 		b.nextID++
 		b.out.appByID[id] = string(x)
-		return b.node('m', id)
+		return b.node(nodeLiteral, id)
 	case fasDesc:
 		id := b.nextID
 		b.nextID++
 		b.out.descByID[id] = descRec(x)
-		return b.node('m', id)
+		return b.node(nodeLiteral, id)
 	case string:
-		return b.node('o', b.nameRef(x))
+		return b.node(nodeVar, b.nameRef(x))
 	case []fasValue:
 		items := make([]nodeID, len(x))
 		for i, it := range x {
 			items[i] = b.literal(it)
 		}
-		return b.node('J', b.cons(items))
+		return b.node(nodeList, b.cons(items))
 	case fasBinding:
 		// A record literal the compiler stored as a value.
 		var keys, values []nodeID
@@ -215,9 +215,9 @@ func (b *bcBuilder) literal(v fasValue) nodeID {
 			keys = append(keys, b.keyRef(x.keys[i]))
 			values = append(values, b.literal(x.values[i]))
 		}
-		return b.node('K', b.cells(keys, values))
+		return b.node(nodeRecord, b.cells(keys, values))
 	case nil:
-		return b.node('m', b.termRef(fasCode{kind: osKindConstant, enum: "enum", code: "msng"}))
+		return b.node(nodeLiteral, b.termRef(fasCode{kind: osKindConstant, enum: "enum", code: "msng"}))
 	case *fasBlock:
 		if items, ok := constantList(x); ok {
 			return b.literal(items)
@@ -226,7 +226,7 @@ func (b *bcBuilder) literal(v fasValue) nodeID {
 			return id
 		}
 	}
-	return b.node('o', b.nameRef(fmt.Sprintf("«%s»", b.src.fasString(v))))
+	return b.node(nodeVar, b.nameRef(fmt.Sprintf("«%s»", b.src.fasString(v))))
 }
 
 // bcHandler decompiles one handler's code.
@@ -310,7 +310,7 @@ func (b *bcBuilder) sharedContainer(items []nodeID) ([]nodeID, nodeID, bool) {
 	container := nodeID(0)
 	for _, id := range items {
 		n := b.out.nodes[id]
-		if n.typ != 'n' || n.flags != 0 || len(n.children) != 2 || container != 0 && n.children[1] != container {
+		if n.typ != nodeOf || n.flags != 0 || len(n.children) != 2 || container != 0 && n.children[1] != container {
 			return nil, 0, false
 		}
 		container = n.children[1]
@@ -322,8 +322,8 @@ func (b *bcBuilder) sharedContainer(items []nodeID) ([]nodeID, nodeID, bool) {
 // stmtValue returns the expression for a value used as a statement: an
 // evaluated reference is an explicit get (`get every mailbox of …`).
 func (b *bcBuilder) stmtValue(v stackVal) nodeID {
-	if n := b.out.nodes[v.id]; v.gotten && isReference(n) && !(n.typ == 'n' && n.flags&flagAltSyntax != 0) {
-		return b.node('e', v.id)
+	if n := b.out.nodes[v.id]; v.gotten && isReference(n) && !(n.typ == nodeOf && n.flags&flagAltSyntax != 0) {
+		return b.node(nodeGet, v.id)
 	}
 	return v.id
 }
@@ -337,7 +337,7 @@ func (bh *bcHandler) stmts(lo, hi int) ([]nodeID, error) {
 	// Leftover values at a block end are the block's result expression.
 	for _, v := range stack {
 		if !v.undefined && !v.it && !v.assigned {
-			out = append(out, bh.b.node('l', bh.b.stmtValue(v)))
+			out = append(out, bh.b.node(nodeLine, bh.b.stmtValue(v)))
 		}
 	}
 	out = bh.foldDestructuring(out)
@@ -345,7 +345,7 @@ func (bh *bcHandler) stmts(lo, hi int) ([]nodeID, error) {
 	// A blank line or comment after a block's last statement compiles to
 	// StoreResult, GetResult at the block's end.
 	if j, ok := bh.index[hi]; ok && j >= 2 && bh.index[lo] <= j-2 && bh.blankTail(j) {
-		out = append(out, bh.b.node('l'))
+		out = append(out, bh.b.node(nodeLine))
 	}
 	return out, nil
 }
@@ -365,7 +365,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 		return v, nil
 	}
 	emit := func(stmt nodeID) {
-		out = append(out, b.node('l', stmt))
+		out = append(out, b.node(nodeLine, stmt))
 	}
 	pc := bh.index[lo]
 	for pc < len(bh.prog) && bh.prog[pc].off < hi {
@@ -381,7 +381,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			v := bh.lit(in.args[len(in.args)-1])
 			if blk, ok := v.(*fasBlock); ok && blk.kind == 19 {
 				// The object a whose clause examines: `it`.
-				stack = append(stack, stackVal{id: b.node('g'), it: true, count: -1})
+				stack = append(stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
 				break
 			}
 			sv := stackVal{id: b.literal(v), count: -1}
@@ -392,11 +392,11 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 		case "PushGlobal", "PushGlobalExtended":
 			push(b.literal(bh.lit(in.args[len(in.args)-1])))
 		case "PushVariable", "PushVariableExtended":
-			push(b.node('o', bh.varRef(in.args[len(in.args)-1])))
+			push(b.node(nodeVar, bh.varRef(in.args[len(in.args)-1])))
 		case "PushParentVariable", "PopParentVariable":
 			// Operands: scope level and index into that script object's names.
 			name := bh.parentName(in.args[0], in.args[1])
-			target := b.node('o', b.nameRef(name))
+			target := b.node(nodeVar, b.nameRef(name))
 			if in.name == "PushParentVariable" {
 				push(target)
 				break
@@ -405,10 +405,10 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			if n, ok := b.out.nodes[v.id]; ok && n.typ == 's' { // copy x to …
-				emit(b.node('s', child0(n), target))
+			if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
+				emit(b.node(nodeCopy, child0(n), target))
 			} else {
-				emit(b.node('r', v.id, target))
+				emit(b.node(nodeSet, v.id, target))
 			}
 			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
 		case "ObjectAliasQuote":
@@ -416,7 +416,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			push(b.node('N', v.id))
+			push(b.node(nodeRefTo, v.id))
 		case "MakeComp":
 			r, err := pop(in)
 			if err != nil {
@@ -424,7 +424,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			}
 			kind := in.args[0]
 			if kind == 11 { // not
-				push(b.node('H', r.id))
+				push(b.node(nodeNot, r.id))
 				break
 			}
 			l, err := pop(in)
@@ -437,9 +437,9 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			case kind < len(ops):
 				push(b.node(binaryNodeType[ops[kind]], l.id, r.id))
 			case kind == 9:
-				push(b.node('F', l.id, r.id))
+				push(b.node(nodeAnd, l.id, r.id))
 			case kind == 10:
-				push(b.node('G', l.id, r.id))
+				push(b.node(nodeOr, l.id, r.id))
 			default:
 				return out, stack, errUnsupported{in, fmt.Sprintf("comparison kind %d", kind)}
 			}
@@ -473,19 +473,19 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 				return out, stack, err
 			}
 			if name == "BeginTimeout" {
-				emit(b.node('t', body, v.id))
+				emit(b.node(nodeTimeout, body, v.id))
 			} else {
 				session := b.ref()
 				if !v.undefined {
 					session = v.id
 				}
-				emit(b.node('u', body, session))
+				emit(b.node(nodeTransaction, body, session))
 			}
 			next = j + 1
 		case "PushMe":
-			push(b.node('f'))
+			push(b.node(nodeMe))
 		case "PushIt":
-			stack = append(stack, stackVal{id: b.node('g'), it: true, count: -1})
+			stack = append(stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
 		case "CopyData": // copy value to reference
 			ref, err := pop(in)
 			if err != nil {
@@ -495,7 +495,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			emit(b.node('s', v.id, ref.id))
+			emit(b.node(nodeCopy, v.id, ref.id))
 			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
 		case "DefineActor":
 			// [name, parent] DefineActor script-literal … EndDefineActor
@@ -525,10 +525,10 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 				return out, stack, err
 			}
 			name := bh.keyOf(nameVal.id)
-			if n := b.out.nodes[nameVal.id]; nameVal.undefined || n.typ == 'm' && b.out.osCode[child0(n)] == "msng" {
+			if n := b.out.nodes[nameVal.id]; nameVal.undefined || n.typ == nodeLiteral && b.out.osCode[child0(n)] == "msng" {
 				name = b.ref() // an anonymous script object
 			}
-			obj := b.node('h', name, b.node('k', b.cons(inner)))
+			obj := b.node(nodeScript, name, b.node(nodeBlock, b.cons(inner)))
 			stack = append(stack, stackVal{id: obj, scriptDef: true, count: -1})
 		case "EndDefineActor":
 		case "DefineProperty": // property <var> : value (the unnamed var is parent)
@@ -541,7 +541,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if lit := bh.lit(in.args[0]); lit != nil {
 				key = b.keyRef(lit)
 			}
-			emit(b.node('j', key, v.id))
+			emit(b.node(nodeProperty, key, v.id))
 			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
 		case "DefineProcedure":
 			blk, ok := bh.lit(in.args[0]).(*fasBlock)
@@ -555,7 +555,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			out = append(out, def, b.node('l'))
+			out = append(out, def, b.node(nodeLine))
 		case "PushNext":
 			stack = append(stack, stackVal{next: true, count: -1})
 		case "Continue", "PositionalContinue":
@@ -581,34 +581,34 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			if cn := b.out.nodes[call]; cn.typ == 'I' && len(cn.children) > 1 {
+			if cn := b.out.nodes[call]; cn.typ == nodeCall && len(cn.children) > 1 {
 				if d := b.out.nodes[cn.children[1]]; direct != nil {
 					cn.children[1] = direct.id
 					b.out.nodes[call] = cn
-				} else if d.typ == 'f' {
+				} else if d.typ == nodeMe {
 					cn.children[1] = b.ref() // the implicit `me` target
 					b.out.nodes[call] = cn
 				}
 			}
-			if cn := b.out.nodes[call]; cn.typ == 'n' {
+			if cn := b.out.nodes[call]; cn.typ == nodeOf {
 				call = child0(cn) // drop `of me`
 			}
-			push(b.node('M', call))
+			push(b.node(nodeContinue, call))
 		case "GetResult":
 			// The value of the last statement (`result`), mostly consumed by
 			// the implicit return at the end of a handler.
-			stack = append(stack, stackVal{id: b.node('o', b.nameRef("result")), undefined: true, count: -1})
+			stack = append(stack, stackVal{id: b.node(nodeVar, b.nameRef("result")), undefined: true, count: -1})
 		case "PushUndefined":
 			stack = append(stack, stackVal{undefined: true, count: -1})
 		case "PushEmpty":
-			push(b.node('J', b.ref()))
+			push(b.node(nodeList, b.ref()))
 		case "GetData":
 			// Evaluating a reference: transparent in source, unless the value
 			// then serves as a container (an explicit `get`).
 			if n := len(stack); n > 0 {
 				if stack[n-1].gotten {
 					// Evaluated twice: set x to get properties.
-					stack[n-1].id = b.node('e', stack[n-1].id)
+					stack[n-1].id = b.node(nodeGet, stack[n-1].id)
 				}
 				stack[n-1].gotten = true
 			}
@@ -631,9 +631,9 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			typ := byte('H')
+			typ := byte(nodeNot)
 			if name == "Negate" {
-				typ = 'd'
+				typ = nodeNegate
 			}
 			push(b.node(typ, v.id))
 		case "And", "Or":
@@ -646,9 +646,9 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			typ := byte('F')
+			typ := byte(nodeAnd)
 			if name == "Or" {
-				typ = 'G'
+				typ = nodeOr
 			}
 			push(b.node(typ, left.id, stripBoolCoerce(b, right)))
 			next = bh.index[end]
@@ -665,18 +665,18 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if parts, container, ok := b.sharedContainer(items); ok {
 				// {name, artist} of current track: one container, kept on
 				// the stack with Dup and GCSwap.
-				kind := byte('J')
+				kind := byte(nodeList)
 				if name == "MakeList" && !b.src.legacy {
-					kind = 'v' // [name, artist] of current track
+					kind = nodeLinkedList // [name, artist] of current track
 				}
-				push(b.node('n', b.node(kind, b.cons(parts)), container))
+				push(b.node(nodeOf, b.node(kind, b.cons(parts)), container))
 				break
 			}
 			if name == "MakeList" && !b.src.legacy { // AppleScript 1.0 made every list this way
-				push(b.node('v', b.cons(items))) // written with brackets: ["a"]
+				push(b.node(nodeLinkedList, b.cons(items))) // written with brackets: ["a"]
 				break
 			}
-			push(b.node('J', b.cons(items)))
+			push(b.node(nodeList, b.cons(items)))
 		case "MakeRecord":
 			n, err := pop(in)
 			if err != nil || n.count < 0 || n.count > len(stack) || n.count%2 != 0 {
@@ -690,7 +690,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 				values[i] = v.id
 				keys[i] = bh.keyOf(k.id)
 			}
-			push(b.node('K', b.cells(keys, values)))
+			push(b.node(nodeRecord, b.cells(keys, values)))
 		case "MakeObjectAlias":
 			ref, err := bh.objectAlias(in, &stack)
 			if err != nil {
@@ -708,12 +708,12 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if strings.HasPrefix(name, "PopGlobal") {
 				target = b.literal(bh.lit(in.args[len(in.args)-1]))
 			} else {
-				target = b.node('o', bh.varRef(in.args[len(in.args)-1]))
+				target = b.node(nodeVar, bh.varRef(in.args[len(in.args)-1]))
 			}
 			if v.scriptDef {
 				emit(v.id) // script name … end script
-			} else if n, ok := b.out.nodes[v.id]; ok && n.typ == 's' { // copy x to …
-				emit(b.node('s', child0(n), target))
+			} else if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
+				emit(b.node(nodeCopy, child0(n), target))
 				// Old compilers write Clone Dup Pop: the copy's value stays
 				// as the result, and is the same statement.
 				for i := range stack {
@@ -722,7 +722,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 					}
 				}
 			} else {
-				emit(b.node('r', v.id, target))
+				emit(b.node(nodeSet, v.id, target))
 			}
 		case "MatchLiteral":
 			// A literal in a destructuring pattern: set {a, 5} to x.
@@ -731,13 +731,13 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 				return out, stack, err
 			}
 			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-			emit(b.node('r', v.id, b.literal(bh.lit(in.args[0]))))
+			emit(b.node(nodeSet, v.id, b.literal(bh.lit(in.args[0]))))
 		case "Clone":
 			v, err := pop(in)
 			if err != nil {
 				return out, stack, err
 			}
-			push(b.node('s', v.id)) // completed by the Pop that follows
+			push(b.node(nodeCopy, v.id)) // completed by the Pop that follows
 		case "SetData":
 			ref, err := pop(in)
 			if err != nil {
@@ -747,7 +747,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			if err != nil {
 				return out, stack, err
 			}
-			emit(b.node('r', v.id, ref.id))
+			emit(b.node(nodeSet, v.id, ref.id))
 			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
 		case "StoreResult":
 			if len(stack) > 0 {
@@ -762,7 +762,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 					if _, app := bh.lit(bh.prog[pc-1].args[len(bh.prog[pc-1].args)-1]).(fasApp); app {
 						// using terms from application …: the compiler only
 						// loads the terms. The block runs to the end of this one.
-						emit(b.node('w', 0, stack[len(stack)-1].id))
+						emit(b.node(nodeUsingTerms, 0, stack[len(stack)-1].id))
 					}
 				}
 				stack = stack[:len(stack)-1]
@@ -793,9 +793,9 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			}
 			if len(stack) > 0 {
 				v, _ := pop(in)
-				emit(b.node('L', v.id))
+				emit(b.node(nodeReturn, v.id))
 			} else {
-				emit(b.node('L'))
+				emit(b.node(nodeReturn))
 			}
 		case "PositionalMessageSend":
 			call, err := bh.positionalCall(in, &stack)
@@ -816,7 +816,7 @@ func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, er
 			}
 			emit(v)
 		case "Exit":
-			emit(b.node('S'))
+			emit(b.node(nodeExitRepeat))
 		case "TestIf":
 			stmt, resume, err := bh.ifStmt(pc, &stack)
 			if err != nil {
@@ -876,7 +876,7 @@ func (bh *bcHandler) expr(lo, hi int) (nodeID, error) {
 // operand of and/or.
 func stripBoolCoerce(b *bcBuilder, id nodeID) nodeID {
 	n := b.out.nodes[id]
-	if n.typ == 'c' && len(n.children) == 2 {
+	if n.typ == nodeCoerce && len(n.children) == 2 {
 		if cls := b.out.nodes[n.children[1]]; b.out.osCode[child0(cls)] == "bool" {
 			return n.children[0]
 		}
@@ -888,24 +888,24 @@ func stripBoolCoerce(b *bcBuilder, id nodeID) nodeID {
 // parameter labels).
 func (bh *bcHandler) keyOf(id nodeID) nodeID {
 	n := bh.b.out.nodes[id]
-	if (n.typ == '1' || n.typ == 'm' || n.typ == 'o') && len(n.children) == 1 && n.children[0] < 0 {
+	if (n.typ == nodeProp || n.typ == nodeLiteral || n.typ == nodeVar) && len(n.children) == 1 && n.children[0] < 0 {
 		return n.children[0]
 	}
 	return bh.b.nameRef("<key>")
 }
 
 var binaryNodeType = map[string]byte{
-	"Equal": '=', "NotEqual": '>', "GreaterThan": '?', "GreaterThanOrEqual": '@', "LessThan": 'A',
-	"LessThanOrEqual": 'B', "StartsWith": 'C', "EndsWith": 'D', "Contains": 'E', "Add": '[',
-	"Subtract": '\\', "Multiply": ']', "Divide": '^', "Quotient": '_', "Remainder": '`', "Power": 'a',
-	"Concatenate": 'b', "Coerce": 'c',
+	"Equal": nodeEq, "NotEqual": nodeNE, "GreaterThan": nodeGT, "GreaterThanOrEqual": nodeGE, "LessThan": nodeLT,
+	"LessThanOrEqual": nodeLE, "StartsWith": nodeStartsWith, "EndsWith": nodeEndsWith, "Contains": nodeContains, "Add": nodeAdd,
+	"Subtract": nodeSub, "Multiply": nodeMul, "Divide": nodeDiv, "Quotient": nodeIntDiv, "Remainder": nodeMod, "Power": nodePow,
+	"Concatenate": nodeConcat, "Coerce": nodeCoerce,
 }
 
 // isReference reports whether n is an object reference (rather than a call
 // or literal), which only an explicit get evaluates as a statement.
 func isReference(n nodeRec) bool {
 	switch n.typ {
-	case 'n', '1', '2', '3', '4', '5', '6', '7':
+	case nodeOf, nodeProp, nodeEvery, nodeSome, nodeIndex, nodeKey, nodeWhose, nodeRange:
 		return true
 	}
 	return false
@@ -919,11 +919,11 @@ func (bh *bcHandler) usingTermsBlocks(stmts []nodeID) []nodeID {
 	b := bh.b
 	for k, stmt := range slices.Backward(stmts) {
 		w := b.out.nodes[child0(b.out.nodes[stmt])]
-		if w.typ != 'w' || len(w.children) != 2 || w.children[0] != 0 {
+		if w.typ != nodeUsingTerms || len(w.children) != 2 || w.children[0] != 0 {
 			continue
 		}
 		body := append([]nodeID(nil), stmts[k+1:]...)
-		w.children[0] = b.node('k', b.cons(body))
+		w.children[0] = b.node(nodeBlock, b.cons(body))
 		b.out.nodes[child0(b.out.nodes[stmt])] = w
 		stmts = stmts[:k+1]
 	}
@@ -938,7 +938,7 @@ func (bh *bcHandler) isValue(stmt, x nodeID) bool {
 
 func (bh *bcHandler) stmtValue(stmt nodeID) nodeID {
 	v := child0(bh.b.out.nodes[stmt])
-	if n := bh.b.out.nodes[v]; n.typ == 'e' {
+	if n := bh.b.out.nodes[v]; n.typ == nodeGet {
 		return child0(n)
 	}
 	return v

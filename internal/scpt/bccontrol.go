@@ -6,7 +6,7 @@ func (bh *bcHandler) body(lo, hi int) (nodeID, error) {
 	if err != nil {
 		return 0, err
 	}
-	return bh.b.node('k', bh.b.cons(stmts)), nil
+	return bh.b.node(nodeBlock, bh.b.cons(stmts)), nil
 }
 
 // ifStmt decompiles `cond TestIf else … [Jump end] …`.
@@ -42,14 +42,14 @@ func (bh *bcHandler) ifStmt(pc int, stack *[]stackVal) (nodeID, int, error) {
 		if chain, ok := bh.elseIfChain(els); ok {
 			children[2], children[3] = chain[0], chain[1]
 		} else if len(els) > 0 {
-			children[3] = b.node('k', b.cons(els))
+			children[3] = b.node(nodeBlock, b.cons(els))
 		}
 	}
 	resume := len(bh.prog)
 	if j, ok := bh.index[end]; ok {
 		resume = j
 	}
-	return b.node('Z', children...), resume, nil
+	return b.node(nodeIf, children...), resume, nil
 }
 
 // elseIfChain folds a lone nested if statement into else-if form: it
@@ -60,7 +60,7 @@ func (bh *bcHandler) elseIfChain(els []nodeID) ([2]nodeID, bool) {
 		return [2]nodeID{}, false
 	}
 	inner := b.out.nodes[child0(b.out.nodes[els[0]])]
-	if inner.typ != 'Z' || len(inner.children) != 4 {
+	if inner.typ != nodeIf || len(inner.children) != 4 {
 		return [2]nodeID{}, false
 	}
 	// Chain cells: [cond, cell[then, rest]].
@@ -114,18 +114,18 @@ func (bh *bcHandler) tellStmt(pc int, stack *[]stackVal) (nodeID, int, bool, err
 			// own; the source has only the call.
 			return value, j + 1, true, nil
 		}
-		id := b.node('O', value, target.id)
-		b.out.nodes[id] = nodeRec{typ: 'O', flags: flagAltSyntax, children: []nodeID{value, target.id}}
+		id := b.node(nodeTell, value, target.id)
+		b.out.nodes[id] = nodeRec{typ: nodeTell, flags: flagAltSyntax, children: []nodeID{value, target.id}}
 		return id, j + 1, true, nil
 	}
 	if value != 0 {
-		stmts = append(stmts, b.node('l', value))
+		stmts = append(stmts, b.node(nodeLine, value))
 	}
 	stmts = bh.foldDestructuring(stmts)
 	if j-2 > pc && bh.blankTail(j) {
-		stmts = append(stmts, b.node('l')) // a blank line before end tell
+		stmts = append(stmts, b.node(nodeLine)) // a blank line before end tell
 	}
-	return b.node('O', b.node('k', b.cons(stmts)), target.id), j + 1, false, nil
+	return b.node(nodeTell, b.node(nodeBlock, b.cons(stmts)), target.id), j + 1, false, nil
 }
 
 // repeatStmt decompiles `LinkRepeat end, setup, Repeat…, body, Dup StoreResult Jump back`.
@@ -161,7 +161,7 @@ func (bh *bcHandler) repeatStmt(pc int) (nodeID, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		stmt = b.node('T', body)
+		stmt = b.node(nodeRepeat, body)
 	case "RepeatNTimes", "RepeatInRange", "RepeatInCollection":
 		// Setup pushes the loop parameters, then an undefined result slot.
 		setup, err := bh.stackAt(in.off+in.size, top.off)
@@ -177,7 +177,7 @@ func (bh *bcHandler) repeatStmt(pc int) (nodeID, int, error) {
 			if len(setup) < 1 {
 				return 0, 0, errUnsupported{top, "missing count"}
 			}
-			stmt = b.node('U', body, setup[0].id)
+			stmt = b.node(nodeRepeatTimes, body, setup[0].id)
 		case "RepeatInRange":
 			if len(setup) < 3 {
 				return 0, 0, errUnsupported{top, "missing range"}
@@ -187,7 +187,7 @@ func (bh *bcHandler) repeatStmt(pc int) (nodeID, int, error) {
 			if setup[2].count != 1 {
 				children = append(children, setup[2].id)
 			}
-			stmt = b.node('Y', children...)
+			stmt = b.node(nodeRepeatFrom, children...)
 		case "RepeatInCollection":
 			if len(setup) < 1 {
 				return 0, 0, errUnsupported{top, "missing collection"}
@@ -198,9 +198,9 @@ func (bh *bcHandler) repeatStmt(pc int) (nodeID, int, error) {
 			// look for the GetData itself: repeat with x in (get …).
 			coll := setup[0].id
 			if i := loopTop - 8; i >= 0 && bh.prog[i].name == "GetData" && bh.prog[i+1].name == "Dup" && isReference(b.out.nodes[coll]) {
-				coll = b.node('e', coll)
+				coll = b.node(nodeGet, coll)
 			}
-			stmt = b.node('X', body, v, coll)
+			stmt = b.node(nodeRepeatIn, body, v, coll)
 		}
 	default:
 		// repeat while/until: the condition is evaluated at the loop top.
@@ -222,9 +222,9 @@ func (bh *bcHandler) repeatStmt(pc int) (nodeID, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		typ := byte('V')
+		typ := byte(nodeRepeatWhile)
 		if bh.prog[cond].name == "RepeatUntil" {
-			typ = 'W'
+			typ = nodeRepeatUntil
 		}
 		stmt = b.node(typ, body, c)
 	}
@@ -263,7 +263,7 @@ func (bh *bcHandler) tryStmt(pc int) (nodeID, int, error) {
 		return 0, 0, err
 	}
 	he := bh.prog[hIdx]
-	spec := b.node('R', b.ref(), b.ref(), b.ref())
+	spec := b.node(nodeError, b.ref(), b.ref(), b.ref())
 	handlerStart := handlerAt
 	if he.name == "HandleError" {
 		handlerStart = he.off + he.size
@@ -274,7 +274,7 @@ func (bh *bcHandler) tryStmt(pc int) (nodeID, int, error) {
 		if len(he.args) >= 1 {
 			switch v := bh.lit(he.args[0]).(type) {
 			case string:
-				msg = b.node('o', b.nameRef(v))
+				msg = b.node(nodeVar, b.nameRef(v))
 			case nil:
 			default:
 				msg = b.literal(v) // on error "x": a message to match
@@ -285,7 +285,7 @@ func (bh *bcHandler) tryStmt(pc int) (nodeID, int, error) {
 				for i := range bind.keys {
 					keys = append(keys, b.keyRef(bind.keys[i]))
 					if name, ok := bind.values[i].(string); ok {
-						values = append(values, b.node('o', b.nameRef(name)))
+						values = append(values, b.node(nodeVar, b.nameRef(name)))
 					} else {
 						values = append(values, b.literal(bind.values[i])) // on error number -128
 					}
@@ -296,7 +296,7 @@ func (bh *bcHandler) tryStmt(pc int) (nodeID, int, error) {
 		if len(keys) > 0 {
 			labels = b.cells(keys, values)
 		}
-		spec = b.node('R', b.ref(), msg, labels)
+		spec = b.node(nodeError, b.ref(), msg, labels)
 	}
 	handler := b.ref()
 	if end > handlerStart {
@@ -305,14 +305,14 @@ func (bh *bcHandler) tryStmt(pc int) (nodeID, int, error) {
 			return 0, 0, err
 		}
 		if len(stmts) > 0 {
-			handler = b.node('k', b.cons(stmts))
+			handler = b.node(nodeBlock, b.cons(stmts))
 		}
 	}
 	resume := len(bh.prog)
 	if j, ok := bh.index[end]; ok {
 		resume = j
 	}
-	return b.node('Q', body, spec, handler), resume, nil
+	return b.node(nodeTry, body, spec, handler), resume, nil
 }
 
 // considerStmt decompiles `considering … Consider n … EndConsider`.
@@ -333,7 +333,7 @@ func (bh *bcHandler) considerStmt(pc int, considering, ignoring stackVal) (nodeI
 			if err != nil {
 				return 0, 0, err
 			}
-			return b.node('P', body, bh.attrChain(considering.id), bh.attrChain(ignoring.id)), j + 1, nil
+			return b.node(nodeConsider, body, bh.attrChain(considering.id), bh.attrChain(ignoring.id)), j + 1, nil
 		}
 	}
 	return 0, 0, errUnsupported{in, "unterminated considering"}
@@ -343,7 +343,7 @@ func (bh *bcHandler) considerStmt(pc int, considering, ignoring stackVal) (nodeI
 func (bh *bcHandler) attrChain(listID nodeID) nodeID {
 	b := bh.b
 	n := b.out.nodes[listID]
-	if n.typ != 'J' {
+	if n.typ != nodeList {
 		return b.ref()
 	}
 	var names []nodeID
@@ -396,15 +396,15 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 	// itemOf returns (k, x) when stmt is `set target to item k of x`.
 	itemOf := func(stmt nodeID) (int, nodeID, nodeID, bool) {
 		set := b.out.nodes[child0(b.out.nodes[stmt])]
-		if (set.typ != 'r' && set.typ != 's') || len(set.children) != 2 {
+		if (set.typ != nodeSet && set.typ != nodeCopy) || len(set.children) != 2 {
 			return 0, 0, 0, false
 		}
 		ref := b.out.nodes[set.children[0]]
-		if ref.typ != 'n' || len(ref.children) != 2 {
+		if ref.typ != nodeOf || len(ref.children) != 2 {
 			return 0, 0, 0, false
 		}
 		idx := b.out.nodes[ref.children[0]]
-		if idx.typ != '4' || len(idx.children) != 2 || b.out.osCode[idx.children[0]] != "cobj" {
+		if idx.typ != nodeIndex || len(idx.children) != 2 || b.out.osCode[idx.children[0]] != "cobj" {
 			return 0, 0, 0, false
 		}
 		k, ok := b.out.intByRef[child0(b.out.nodes[idx.children[1]])]
@@ -413,15 +413,15 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 	// propOf returns (property ref, x, target) for `set target to prop of x`.
 	propOf := func(stmt nodeID) (nodeID, nodeID, nodeID, bool) {
 		set := b.out.nodes[child0(b.out.nodes[stmt])]
-		if set.typ != 'r' || len(set.children) != 2 {
+		if set.typ != nodeSet || len(set.children) != 2 {
 			return 0, 0, 0, false
 		}
 		ref := b.out.nodes[set.children[0]]
-		if ref.typ != 'n' || len(ref.children) != 2 {
+		if ref.typ != nodeOf || len(ref.children) != 2 {
 			return 0, 0, 0, false
 		}
 		prop := b.out.nodes[ref.children[0]]
-		if prop.typ != '1' && prop.typ != 'o' {
+		if prop.typ != nodeProp && prop.typ != nodeVar {
 			return 0, 0, 0, false
 		}
 		return child0(prop), ref.children[1], set.children[1], true
@@ -441,7 +441,7 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 			if j < len(stmts) && bh.isValue(stmts[j], x) {
 				// set {year:y, month:m} to d, or set {text:t} to d: a plain
 				// set leaves no value behind.
-				out = append(out, b.node('l', b.node('r', x, b.node('K', b.cells(keys, targets)))))
+				out = append(out, b.node(nodeLine, b.node(nodeSet, x, b.node(nodeRecord, b.cells(keys, targets)))))
 				i = j
 				continue
 			}
@@ -465,7 +465,7 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 		// and is discarded instead: set {{a, b}, c} to x.
 		leftover := j < len(stmts) && bh.isValue(stmts[j], x)
 		xn := b.out.nodes[x]
-		inner := xn.typ == 'n' && len(xn.children) == 2 && b.out.nodes[xn.children[0]].typ == '4'
+		inner := xn.typ == nodeOf && len(xn.children) == 2 && b.out.nodes[xn.children[0]].typ == nodeIndex
 		// With one target, only the leftover value tells set {a} to x from
 		// set a to item 1 of x.
 		if len(targets) == 0 || !leftover && (!inner || len(targets) < 2) {
@@ -474,7 +474,7 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 		}
 		// copy x to {a, b} when the parts were copied.
 		verb := b.out.nodes[child0(b.out.nodes[stmts[i]])].typ
-		out = append(out, b.node('l', b.node(verb, x, b.node('J', b.cons(targets)))))
+		out = append(out, b.node(nodeLine, b.node(verb, x, b.node(nodeList, b.cons(targets)))))
 		i = j
 		if !leftover {
 			i = j - 1

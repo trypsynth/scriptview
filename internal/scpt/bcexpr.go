@@ -29,9 +29,9 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 		if err != nil {
 			return 0, err
 		}
-		id := b.node('6', container.id, test.id)
-		if t := b.out.nodes[test.id]; len(t.children) > 0 && b.out.nodes[t.children[0]].typ == 'g' {
-			b.out.nodes[id] = nodeRec{typ: '6', flags: flagAltSyntax, children: []nodeID{container.id, test.id}} // where it > 1
+		id := b.node(nodeWhose, container.id, test.id)
+		if t := b.out.nodes[test.id]; len(t.children) > 0 && b.out.nodes[t.children[0]].typ == nodeIt {
+			b.out.nodes[id] = nodeRec{typ: nodeWhose, flags: flagAltSyntax, children: []nodeID{container.id, test.id}} // where it > 1
 		}
 		return id, nil
 	}
@@ -66,8 +66,8 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 		return 0, err
 	}
 	if container.gotten {
-		if cn := b.out.nodes[container.id]; cn.typ == 'n' || cn.typ == '1' || cn.typ == '6' {
-			container.id = b.node('e', container.id) // item 1 of (get selection), (get x whose …)
+		if cn := b.out.nodes[container.id]; cn.typ == nodeOf || cn.typ == nodeProp || cn.typ == nodeWhose {
+			container.id = b.node(nodeGet, container.id) // item 1 of (get selection), (get x whose …)
 		}
 	}
 	var part nodeID
@@ -75,85 +75,85 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 	case 0: // property
 		part = cls.id
 	case 1: // every class
-		part = b.node('2', bh.keyOf(cls.id))
+		part = b.node(nodeEvery, bh.keyOf(cls.id))
 		if b.out.osCode[bh.keyOf(cls.id)] == "prop" {
 			// properties of x is every «class prop» of x; "every property"
 			// doesn't parse.
-			b.out.nodes[part] = nodeRec{typ: '2', flags: flagAltSyntax, children: []nodeID{bh.keyOf(cls.id)}}
+			b.out.nodes[part] = nodeRec{typ: nodeEvery, flags: flagAltSyntax, children: []nodeID{bh.keyOf(cls.id)}}
 		}
 	case 2: // some class
-		part = b.node('3', bh.keyOf(cls.id))
+		part = b.node(nodeSome, bh.keyOf(cls.id))
 	case 3: // class index
-		if b.out.osCode[bh.keyOf(cls.id)] == "capp" && b.out.nodes[idx.id].typ == 'm' && b.out.nodes[container.id].typ == 'g' {
+		if b.out.osCode[bh.keyOf(cls.id)] == "capp" && b.out.nodes[idx.id].typ == nodeLiteral && b.out.nodes[container.id].typ == nodeIt {
 			// application "X" is a constant; built at run time, its name
 			// was an expression: application (get "X"). Of a machine, it's
 			// always built at run time.
-			idx.id = b.node('e', idx.id)
+			idx.id = b.node(nodeGet, idx.id)
 		}
-		part = b.node('4', bh.keyOf(cls.id), idx.id)
+		part = b.node(nodeIndex, bh.keyOf(cls.id), idx.id)
 	case 4: // class named/id value
 		code := "name"
 		if f := b.out.nodes[form.id]; len(f.children) > 0 && b.out.osCode[f.children[0]] != "" {
 			code = b.out.osCode[f.children[0]]
 		}
-		part = b.node('5', bh.keyOf(cls.id), idx.id, b.termRef(fasCode{kind: osKindCode, code: code}))
+		part = b.node(nodeKey, bh.keyOf(cls.id), idx.id, b.termRef(fasCode{kind: osKindCode, code: code}))
 	case 6: // class from thru to
 		// An end that is an element of the range's own container leaves
 		// the container out: x's text 1 thru text item -2.
 		for _, end := range []*stackVal{&idx, &idx2} {
-			if en := b.out.nodes[end.id]; en.typ == 'n' && len(en.children) == 2 && en.children[1] == container.id {
+			if en := b.out.nodes[end.id]; en.typ == nodeOf && len(en.children) == 2 && en.children[1] == container.id {
 				end.id = en.children[0]
 			}
 		}
-		n := b.node('7', bh.keyOf(cls.id), idx.id, idx2.id)
-		b.out.nodes[n] = nodeRec{typ: '7', flags: flagThe, children: []nodeID{bh.keyOf(cls.id), idx.id, idx2.id}}
+		n := b.node(nodeRange, bh.keyOf(cls.id), idx.id, idx2.id)
+		b.out.nodes[n] = nodeRec{typ: nodeRange, flags: flagThe, children: []nodeID{bh.keyOf(cls.id), idx.id, idx2.id}}
 		part = n
 	case 7, 8: // [class] before/after container
-		part = b.node(map[int]byte{7: '8', 8: '9'}[kind], bh.keyOf(cls.id))
+		part = b.node(map[int]byte{7: nodeBefore, 8: nodeAfter}[kind], bh.keyOf(cls.id))
 	case 9:
-		part = b.node(':')
+		part = b.node(nodeBeginning)
 	case 10:
-		part = b.node(';')
+		part = b.node(nodeEnd)
 	case 11:
-		part = b.node('<', bh.keyOf(cls.id))
+		part = b.node(nodeMiddle, bh.keyOf(cls.id))
 	}
 	if container.it {
-		if p := b.out.nodes[part]; kind == 0 && (p.typ == 'o' || p.typ == '1') {
+		if p := b.out.nodes[part]; kind == 0 && (p.typ == nodeVar || p.typ == nodeProp) {
 			// A plain name alone would be a variable (its option_down), and
 			// a class name alone the class (its file); the renderer decides.
 			flags := uint16(flagPossessive)
-			if p.typ == '1' {
+			if p.typ == nodeProp {
 				flags |= flagImplicitIts
 			}
-			id := b.node('n', part, b.node('g'))
-			b.out.nodes[id] = nodeRec{typ: 'n', flags: flags, children: []nodeID{part, b.out.nodes[id].children[1]}}
+			id := b.node(nodeOf, part, b.node(nodeIt))
+			b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flags, children: []nodeID{part, b.out.nodes[id].children[1]}}
 			return id, nil
 		}
 		return part, nil // implicit container: the tell target or whose's it
 	}
-	if cn := b.out.nodes[container.id]; (kind == 3 || kind == 4) && cn.typ == 'f' && b.out.osCode[bh.keyOf(cls.id)] == "psxf" && (bh.tellDepth == 0 || b.out.nodes[idx.id].typ == 'm') {
+	if cn := b.out.nodes[container.id]; (kind == 3 || kind == 4) && cn.typ == nodeMe && b.out.osCode[bh.keyOf(cls.id)] == "psxf" && (bh.tellDepth == 0 || b.out.nodes[idx.id].typ == nodeLiteral) {
 		// POSIX file "/x", not … of me; but application (name) of me. In a
 		// tell block, POSIX file x takes the tell target, so a me container
 		// was written out: my POSIX file x.
 		return part, nil
 	}
-	if cn := b.out.nodes[container.id]; kind == 3 && cn.typ == 'f' && b.out.osCode[bh.keyOf(cls.id)] == "psxf" {
-		id := b.node('n', part, container.id)
-		b.out.nodes[id] = nodeRec{typ: 'n', flags: flagAltSyntax, children: []nodeID{part, container.id}} // my POSIX file x
+	if cn := b.out.nodes[container.id]; kind == 3 && cn.typ == nodeMe && b.out.osCode[bh.keyOf(cls.id)] == "psxf" {
+		id := b.node(nodeOf, part, container.id)
+		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagAltSyntax, children: []nodeID{part, container.id}} // my POSIX file x
 		return id, nil
 	}
-	id := b.node('n', part, container.id)
+	id := b.node(nodeOf, part, container.id)
 	if kind == 0 {
 		b.out.propertyRefs[id] = true
 	}
-	if cn := b.out.nodes[container.id]; kind == 0 && cn.typ == 'f' && b.out.nodes[part].typ == 'o' {
-		b.out.nodes[id] = nodeRec{typ: 'n', flags: flagAltSyntax, children: []nodeID{part, container.id}} // my counter
+	if cn := b.out.nodes[container.id]; kind == 0 && cn.typ == nodeMe && b.out.nodes[part].typ == nodeVar {
+		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagAltSyntax, children: []nodeID{part, container.id}} // my counter
 		return id, nil
 	}
 	if (kind == 0 || kind == 3) && bh.isObjCTarget(container.id) {
 		// current application's NSString, x's |length|, current
 		// application's class "NSEvent": the ASObjC idiom.
-		b.out.nodes[id] = nodeRec{typ: 'n', flags: flagPossessive, children: []nodeID{part, container.id}}
+		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagPossessive, children: []nodeID{part, container.id}}
 	}
 	return id, nil
 }
@@ -190,15 +190,15 @@ func (bh *bcHandler) positionalCall(in instr, stack *[]stackVal) (nodeID, error)
 	for i, a := range args {
 		ids[i] = b.stmtValue(a) // an evaluated reference is an explicit get: f(get x of y)
 	}
-	call := b.node('I', b.keyRef(bh.lit(in.args[0])), b.cons(ids), b.ref())
+	call := b.node(nodeCall, b.keyRef(bh.lit(in.args[0])), b.cons(ids), b.ref())
 	if target.it {
 		return call, nil
 	}
-	n := nodeRec{typ: 'n', children: []nodeID{call, target.id}, flags: flagPossessive}
-	if b.out.nodes[target.id].typ == 'f' {
+	n := nodeRec{typ: nodeOf, children: []nodeID{call, target.id}, flags: flagPossessive}
+	if b.out.nodes[target.id].typ == nodeMe {
 		n.flags = flagAltSyntax // my call()
 	}
-	id := b.node('n')
+	id := b.node(nodeOf)
 	b.out.nodes[id] = n
 	return id, nil
 }
@@ -240,7 +240,7 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 	if len(keys) > 0 {
 		labels = b.cells(keys, values)
 	}
-	return b.node('I', b.keyRef(name), directID, labels), nil
+	return b.node(nodeCall, b.keyRef(name), directID, labels), nil
 }
 
 // errorCommand builds `error msg number n …` from Error:
@@ -274,13 +274,13 @@ func (bh *bcHandler) errorCommand(in instr, stack *[]stackVal) (nodeID, error) {
 	if !msg.undefined {
 		msgID = msg.id
 	}
-	return b.node('R', b.ref(), msgID, labels), nil
+	return b.node(nodeError, b.ref(), msgID, labels), nil
 }
 
 // isCurrentApp reports whether id is the constant current application.
 func (bh *bcHandler) isCurrentApp(id nodeID) bool {
 	n := bh.b.out.nodes[id]
-	return n.typ == 'm' && bh.b.out.osCode[child0(n)] == "cura"
+	return n.typ == nodeLiteral && bh.b.out.osCode[child0(n)] == "cura"
 }
 
 // isObjCTarget reports whether id is `current application` or a reference
@@ -293,9 +293,9 @@ func (bh *bcHandler) isObjCTarget(id nodeID) bool {
 			return false
 		}
 		switch n.typ {
-		case 'm', '1':
+		case nodeLiteral, nodeProp:
 			return b.out.osCode[child0(n)] == "cura"
-		case 'n':
+		case nodeOf:
 			id = child(n, 1)
 		default:
 			return false

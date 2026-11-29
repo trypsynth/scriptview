@@ -129,7 +129,7 @@ func decompileWith(dc *decompState) string {
 	var lines []string
 	if root, ok := dc.wraps[0]; ok && len(root) > 1 && root[1] > 0 {
 		lines = dc.block(root[1], 0)
-	} else if len(dc.nodeOrder) > 0 && dc.nodes[dc.nodeOrder[0]].typ == 'k' {
+	} else if len(dc.nodeOrder) > 0 && dc.nodes[dc.nodeOrder[0]].typ == nodeBlock {
 		lines = dc.block(dc.nodeOrder[0], 0)
 	} else if d, ok := dc.descByID[0]; ok {
 		lines = []string{descLiteral(d)} // the whole script is one value, such as «data scpt…»

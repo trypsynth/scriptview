@@ -41,7 +41,7 @@ const (
 // betaFlags maps the flags of a beta node, already relettered, to the 1.0 bits.
 func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 	switch kind {
-	case 'l':
+	case nodeLine:
 		if isStmt {
 			switch f {
 			case 0, 3: // a -- comment after a statement, or on its own line
@@ -61,12 +61,12 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 			return flagThe
 		}
 		return 0
-	case '4': // index: first and last keep 0x1; 1st, 2nd use 0x2 later
+	case nodeIndex: // index: first and last keep 0x1; 1st, 2nd use 0x2 later
 		if f == 4 {
 			return flagNumericOrdinal
 		}
 		return f
-	case 'n': // of: in, my, its
+	case nodeOf: // of: in, my, its
 		switch f {
 		case 1:
 			return flagThe
@@ -76,9 +76,9 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 			return flagPossessive
 		}
 		return 0
-	case '=', '>': // is, is equal to; is not, isn't equal to
+	case nodeEq, nodeNE: // is, is equal to; is not, isn't equal to
 		switch {
-		case f == 1 && kind == '=':
+		case f == 1 && kind == nodeEq:
 			return 3
 		case f == 1:
 			return flagThe
@@ -86,42 +86,42 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 			return flagAltSyntax
 		}
 		return 0
-	case 'A': // comes before
+	case nodeLT: // comes before
 		if f == 3 {
 			return 0x101
 		}
 		return 0
-	case '?': // comes after
+	case nodeGT: // comes after
 		if f == 3 {
 			return 0x101
 		}
 		return 0
-	case 'C': // begins with
+	case nodeStartsWith: // begins with
 		if f == 1 {
 			return flagThe
 		}
 		return 0
-	case 'E': // is contained by
+	case nodeContains: // is contained by
 		if f == 1 {
 			return flagAltSyntax
 		}
 		return 0
-	case 'I': // a command written after its direct parameter: x exists
+	case nodeCall: // a command written after its direct parameter: x exists
 		if f == 1 || f == 5 {
 			return 3
 		}
 		return 0
-	case 'i': // `to` instead of `on`
+	case nodeHandler: // `to` instead of `on`
 		if f == 1 {
 			return flagThe
 		}
 		return 0
-	case '8', '9', ':': // in front of, in back of, behind; front
+	case nodeBefore, nodeAfter, nodeBeginning: // in front of, in back of, behind; front
 		if f != 0 {
 			return flagThe
 		}
 		return 0
-	case 'Z', '6': // one-line if; where instead of whose
+	case nodeIf, nodeWhose: // one-line if; where instead of whose
 		return f
 	}
 	return 0
@@ -129,8 +129,8 @@ func betaFlags(kind byte, f uint16, isStmt bool) uint16 {
 
 // emptyBodies lists, for each node kind, the children that hold a body.
 var emptyBodies = map[byte][]int{
-	'O': {0}, 'Q': {0, 3}, 'T': {0}, 'U': {0}, 'V': {0}, 'W': {0}, 'X': {0}, 'Y': {0},
-	'Z': {1, 3}, 'h': {1}, 'i': {1},
+	nodeTell: {0}, nodeTry: {0, 3}, nodeRepeat: {0}, nodeRepeatTimes: {0}, nodeRepeatWhile: {0}, nodeRepeatUntil: {0}, nodeRepeatIn: {0}, nodeRepeatFrom: {0},
+	nodeIf: {1, 3}, nodeScript: {1}, nodeHandler: {1},
 }
 
 // translateBeta rewrites the objects of a beta file in place and returns the
@@ -212,7 +212,7 @@ func translateBeta(objs []*object) []*object {
 	}
 	varNode := func(ref nodeID) nodeID {
 		if o := byRef[ref]; o != nil && o.typ == objUserID {
-			return add(&object{typ: objCmdBlock, kind: 'o', refs: []nodeID{ref}})
+			return add(&object{typ: objCmdBlock, kind: nodeVar, refs: []nodeID{ref}})
 		}
 		return ref
 	}
@@ -254,25 +254,25 @@ func translateBeta(objs []*object) []*object {
 		// Empty bodies store a literal nil.
 		for _, i := range emptyBodies[o.kind] {
 			if i < len(o.refs) {
-				if c := byRef[o.refs[i]]; c != nil && c.typ == objCmdBlock && betaNodeKind(c.kind) == 'm' && isNil(child0refs(c.refs)) {
+				if c := byRef[o.refs[i]]; c != nil && c.typ == objCmdBlock && betaNodeKind(c.kind) == nodeLiteral && isNil(child0refs(c.refs)) {
 					o.refs[i] = 0
 				}
 			}
 		}
 		switch o.kind {
-		case 'm': // a precompiled reference: expand it into reference nodes
+		case nodeLiteral: // a precompiled reference: expand it into reference nodes
 			if len(o.refs) == 1 {
 				if kind, refs, ok := specNode(o.refs[0], byRef, add, 0); ok {
 					o.kind, o.refs = kind, refs
 				}
 			}
-		case 'I': // a handler call keeps positional arguments in the labeled slot
+		case nodeCall: // a handler call keeps positional arguments in the labeled slot
 			if len(o.refs) == 3 && isNil(o.refs[1]) {
 				if c := byRef[o.refs[2]]; c != nil && c.typ == objList && len(c.refs) > 0 {
 					o.refs[1], o.refs[2] = o.refs[2], 0
 				}
 			}
-		case 'i': // handler: [name, body, direct parameter, positional parameters]
+		case nodeHandler: // handler: [name, body, direct parameter, positional parameters]
 			if len(o.refs) < 2 {
 				continue
 			}
@@ -282,9 +282,9 @@ func translateBeta(objs []*object) []*object {
 			} else if len(o.refs) > 3 && !isNil(o.refs[3]) {
 				args = o.refs[3]
 			}
-			sig := add(&object{typ: objCmdBlock, kind: 'I', refs: []nodeID{o.refs[0], args, 0}})
+			sig := add(&object{typ: objCmdBlock, kind: nodeCall, refs: []nodeID{o.refs[0], args, 0}})
 			o.refs = []nodeID{sig, o.refs[1]}
-		case 'Q': // try: [body, error variable, error parameters, handler]
+		case nodeTry: // try: [body, error variable, error parameters, handler]
 			if len(o.refs) < 4 {
 				continue
 			}
@@ -297,12 +297,12 @@ func translateBeta(objs []*object) []*object {
 			if isNil(params) {
 				params = 0
 			}
-			if h := byRef[handler]; h == nil || h.typ != objCmdBlock || (betaNodeKind(h.kind) == 'm' && isNil(child0refs(h.refs))) {
+			if h := byRef[handler]; h == nil || h.typ != objCmdBlock || (betaNodeKind(h.kind) == nodeLiteral && isNil(child0refs(h.refs))) {
 				handler = 0 // an empty `on error` clause stores a nil literal
 			}
-			clause := add(&object{typ: objCmdBlock, kind: 'R', refs: []nodeID{0, msg, params}})
+			clause := add(&object{typ: objCmdBlock, kind: nodeError, refs: []nodeID{0, msg, params}})
 			o.refs = []nodeID{o.refs[0], clause, handler}
-		case 'h': // script object: the name is a string
+		case nodeScript: // script object: the name is a string
 			if len(o.refs) > 0 {
 				if s := byRef[o.refs[0]]; s != nil && s.typ == objString && len(s.data) >= 2 {
 					if n := int(binary.BigEndian.Uint16(s.data)); 2+n <= len(s.data) {
@@ -325,7 +325,7 @@ func translateBeta(objs []*object) []*object {
 	// A reference as one end of a range needs parentheses, which beta files
 	// don't store: text from (end of word 1) to (end of word 2).
 	for _, o := range objs {
-		if o.typ != objCmdBlock || o.kind != '7' || len(o.refs) != 3 {
+		if o.typ != objCmdBlock || o.kind != nodeRange || len(o.refs) != 3 {
 			continue
 		}
 		for i := 1; i < 3; i++ {
@@ -333,12 +333,12 @@ func translateBeta(objs []*object) []*object {
 			if c == nil || c.typ != objCmdBlock {
 				continue
 			}
-			if c.kind == 'l' && c.flags&flagParens == 0 {
-				if in := byRef[child0refs(c.refs)]; in != nil && in.typ == objCmdBlock && in.kind == 'n' {
+			if c.kind == nodeLine && c.flags&flagParens == 0 {
+				if in := byRef[child0refs(c.refs)]; in != nil && in.typ == objCmdBlock && in.kind == nodeOf {
 					c.flags |= flagParens
 				}
-			} else if c.kind == 'n' {
-				o.refs[i] = add(&object{typ: objCmdBlock, kind: 'l', flags: flagParens, refs: []nodeID{o.refs[i], 0}})
+			} else if c.kind == nodeOf {
+				o.refs[i] = add(&object{typ: objCmdBlock, kind: nodeLine, flags: flagParens, refs: []nodeID{o.refs[i], 0}})
 			}
 		}
 	}
@@ -376,23 +376,23 @@ func specNode(ref nodeID, byRef map[nodeID]*object, add func(*object) nodeID, de
 		if k, refs, ok := specNode(r, byRef, add, depth+1); ok {
 			return add(&object{typ: objCmdBlock, kind: k, refs: refs})
 		}
-		return add(&object{typ: objCmdBlock, kind: 'm', refs: []nodeID{r}})
+		return add(&object{typ: objCmdBlock, kind: nodeLiteral, refs: []nodeID{r}})
 	}
 	it := v.refs[1:]
 	var part nodeID
 	switch {
 	case v.kind == 21 && len(it) == 1: // property
-		part = add(&object{typ: objCmdBlock, kind: '1', refs: []nodeID{it[0]}})
+		part = add(&object{typ: objCmdBlock, kind: nodeProp, refs: []nodeID{it[0]}})
 	case v.kind == 22 && len(it) == 1, v.kind == 23 && len(it) == 1: // every, some
-		part = add(&object{typ: objCmdBlock, kind: '2' + byte(v.kind-22), refs: []nodeID{it[0]}})
+		part = add(&object{typ: objCmdBlock, kind: nodeEvery + byte(v.kind-22), refs: []nodeID{it[0]}})
 	case v.kind == 24 && len(it) == 2: // index
-		part = add(&object{typ: objCmdBlock, kind: '4', refs: []nodeID{it[0], lit(it[1])}})
+		part = add(&object{typ: objCmdBlock, kind: nodeIndex, refs: []nodeID{it[0], lit(it[1])}})
 	case v.kind == 27 && len(it) == 3: // range
-		part = add(&object{typ: objCmdBlock, kind: '7', refs: []nodeID{it[0], lit(it[1]), lit(it[2])}})
+		part = add(&object{typ: objCmdBlock, kind: nodeRange, refs: []nodeID{it[0], lit(it[1]), lit(it[2])}})
 	case v.kind == 28 && len(it) == 1, v.kind == 29 && len(it) == 1: // before, after
-		part = add(&object{typ: objCmdBlock, kind: '8' + byte(v.kind-28), refs: []nodeID{it[0]}})
+		part = add(&object{typ: objCmdBlock, kind: nodeBefore + byte(v.kind-28), refs: []nodeID{it[0]}})
 	case v.kind == 30 && len(it) == 0, v.kind == 31 && len(it) == 0: // beginning, end
-		part = add(&object{typ: objCmdBlock, kind: ':' + byte(v.kind-30)})
+		part = add(&object{typ: objCmdBlock, kind: nodeBeginning + byte(v.kind-30)})
 	default:
 		return 0, nil, false
 	}
@@ -401,5 +401,5 @@ func specNode(ref nodeID, byRef map[nodeID]*object, add func(*object) nodeID, de
 		p := byRef[part]
 		return p.kind, p.refs, true
 	}
-	return 'n', []nodeID{part, lit(v.refs[0])}, true
+	return nodeOf, []nodeID{part, lit(v.refs[0])}, true
 }

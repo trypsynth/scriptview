@@ -148,7 +148,7 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 	if direct := child(n, 1); direct != 0 {
 		if dn, ok := dc.nodes[direct]; ok {
 			arg := dc.operand(direct)
-			if dn.typ == '6' || dn.typ == 'c' && dc.cmdLabels["as"] || dc.fromBytecode && binOps[dn.typ].tok != "" && dc.mentionsLabel(direct, 0) {
+			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] || dc.fromBytecode && binOps[dn.typ].tok != "" && dc.mentionsLabel(direct, 0) {
 				// click (first item whose …); do shell script (x as string),
 				// where `as string` would be the command's own parameter;
 				// do shell script ("x" & password), where password would be.
@@ -200,7 +200,7 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 			switch {
 			case hasOf && dc.isBareOfRef(cell[1]) || dc.isBareOfRef(cell[1]) && strings.HasPrefix(value, label+" "):
 				value = "(" + value + ")" // offset of x in (item 1 of y), output volume (output volume of s)
-			case n.typ == 'e' || dc.fromBytecode && (n.typ == 'c' && dc.cmdLabels["as"] || dc.isLabeledCall(cell[1])):
+			case n.typ == nodeGet || dc.fromBytecode && (n.typ == nodeCoerce && dc.cmdLabels["as"] || dc.isLabeledCall(cell[1])):
 				// default items (get item 1 of x), message (m as text) as
 				// critical, on (f for x)
 				value = "(" + value + ")"
@@ -231,7 +231,7 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 // isIntLiteral reports whether id is an integer literal.
 func (dc *decompState) isIntLiteral(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	if !ok || n.typ != 'm' {
+	if !ok || n.typ != nodeLiteral {
 		return false
 	}
 	_, isInt := dc.intByRef[child0(n)]
@@ -242,7 +242,7 @@ func (dc *decompState) isIntLiteral(id nodeID) bool {
 // run on into the parameters that follow it.
 func (dc *decompState) hasArgs(id nodeID) bool {
 	n := dc.nodes[id]
-	if n.typ == 'e' {
+	if n.typ == nodeGet {
 		return true
 	}
 	return child(n, 1) > 0 || child(n, 2) > 0
@@ -252,17 +252,17 @@ func (dc *decompState) hasArgs(id nodeID) bool {
 // nearest `'s` target.
 func (dc *decompState) isTargetedCall(id nodeID) bool {
 	n, ok := dc.nodes[dc.unwrap(id)]
-	return ok && n.typ == 'I' && !dc.isBuiltin(child0(n))
+	return ok && n.typ == nodeCall && !dc.isBuiltin(child0(n))
 }
 
 // isBareOfRef reports whether id is `x of y`, or a coercion of one, with no
 // parentheses: inside `offset of … in …` its `of` would bind to the command.
 func (dc *decompState) isBareOfRef(id nodeID) bool {
 	v, ok := dc.nodes[id]
-	if ok && v.typ == 'c' {
+	if ok && v.typ == nodeCoerce {
 		v, ok = dc.nodes[child0(v)]
 	}
-	return ok && v.typ == 'n' && v.flags&flagPossessive == 0 && !dc.isMyCall(id)
+	return ok && v.typ == nodeOf && v.flags&flagPossessive == 0 && !dc.isMyCall(id)
 }
 
 // interleaved renders an Objective-C style handler name such as
@@ -297,17 +297,17 @@ func (dc *decompState) interleaved(n nodeRec) (string, bool) {
 		arg := dc.expr(args[i])
 		if an, ok := dc.nodes[args[i]]; ok {
 			switch an.typ {
-			case 'm':
+			case nodeLiteral:
 				if code, term := dc.osCode[child0(an)]; term && dc.boolLit(args[i]) == "" && code != "yes " && code != "no  " && !strings.HasPrefix(arg, "«") {
 					arg = "(" + arg + ")" // constants: (missing value), (null), but not «constant …»
 				}
-			case '1':
+			case nodeProp:
 				if strings.Contains(arg, " ") && !strings.HasPrefix(arg, "«") {
 					arg = "(" + arg + ")"
 				}
-			case 'n', '4', '5', '2', '6', '7', 'c', 'H': // references, coercions, not
+			case nodeOf, nodeIndex, nodeKey, nodeEvery, nodeWhose, nodeRange, nodeCoerce, nodeNot: // references, coercions, not
 				arg = "(" + arg + ")"
-			case 'I':
+			case nodeCall:
 				if dc.isCommand(args[i]) {
 					arg = "(" + arg + ")" // x's addObject:(do shell script "…")
 				}
@@ -473,7 +473,7 @@ func (dc *decompState) cells(ref nodeID) [][]nodeID {
 // boolLit returns "true"/"false" if id is a boolean literal, else "".
 func (dc *decompState) boolLit(id nodeID) string {
 	n, ok := dc.nodes[id]
-	if !ok || n.typ != 'm' || len(n.children) == 0 {
+	if !ok || n.typ != nodeLiteral || len(n.children) == 0 {
 		return ""
 	}
 	switch dc.osCode[n.children[0]] {
@@ -527,10 +527,10 @@ func andList(items []string) string {
 // parentheses when nested inside another expression.
 func (dc *decompState) isCommand(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	if ok && n.typ == 'e' {
+	if ok && n.typ == nodeGet {
 		return true
 	}
-	return ok && n.typ == 'I' && len(n.children) > 0 && dc.isBuiltin(n.children[0])
+	return ok && n.typ == nodeCall && len(n.children) > 0 && dc.isBuiltin(n.children[0])
 }
 
 // operand renders id as an expression, parenthesizing builtin commands.
@@ -545,7 +545,7 @@ func (dc *decompState) operand(id nodeID) string {
 // «event …» with no parameters of its own stays bare: given «class x»:«event y».
 func (dc *decompState) paramOperand(id nodeID) string {
 	s := dc.expr(id)
-	if dc.isCommand(id) && !(dc.nodes[id].typ == 'I' && !dc.hasArgs(id) && strings.HasPrefix(s, "«event ")) {
+	if dc.isCommand(id) && !(dc.nodes[id].typ == nodeCall && !dc.hasArgs(id) && strings.HasPrefix(s, "«event ")) {
 		return "(" + s + ")"
 	}
 	return s
@@ -613,37 +613,37 @@ type binOp struct {
 // binOps maps FASD node types to infix operators. Arithmetic and comparison
 // opcodes are allocated sequentially by the compiler.
 var binOps = map[byte]binOp{
-	'a':  {"^", 9},
-	']':  {"*", 8},
-	'^':  {"/", 8},
-	'_':  {"div", 8},
-	'`':  {"mod", 8},
-	'[':  {"+", 7},
-	'\\': {"-", 7},
-	'b':  {"&", 6},
-	'A':  {"<", 4},
-	'B':  {"≤", 4},
-	'?':  {">", 4},
-	'@':  {"≥", 4},
-	'C':  {"starts with", 4},
-	'D':  {"ends with", 4},
-	'E':  {"contains", 4},
-	'=':  {"=", 3},
-	'>':  {"≠", 3},
-	'F':  {"and", 1},
-	'G':  {"or", 0},
+	nodePow:        {"^", 9},
+	nodeMul:        {"*", 8},
+	nodeDiv:        {"/", 8},
+	nodeIntDiv:     {"div", 8},
+	nodeMod:        {"mod", 8},
+	nodeAdd:        {"+", 7},
+	nodeSub:        {"-", 7},
+	nodeConcat:     {"&", 6},
+	nodeLT:         {"<", 4},
+	nodeLE:         {"≤", 4},
+	nodeGT:         {">", 4},
+	nodeGE:         {"≥", 4},
+	nodeStartsWith: {"starts with", 4},
+	nodeEndsWith:   {"ends with", 4},
+	nodeContains:   {"contains", 4},
+	nodeEq:         {"=", 3},
+	nodeNE:         {"≠", 3},
+	nodeAnd:        {"and", 1},
+	nodeOr:         {"or", 0},
 }
 
 // opSynonyms maps (operator node type, header flags) to the English spelling
 // the source used, e.g. "is" or "comes before" instead of a symbol.
 var opSynonyms = map[byte]map[uint16]string{
-	'=': {0x0003: "is", 0x0001: "is equal to"},
-	'>': {0x0100: "is not", 0x0001: "is not equal to"},
-	'A': {0x0001: "is less than", 0x0101: "comes before", 0x0100: "is not greater than or equal to"},
-	'?': {0x0001: "is greater than", 0x0101: "comes after", 0x0100: "is not less than or equal to"},
-	'B': {0x0001: "is less than or equal to", 0x0100: "is not greater than", 0x0101: "does not come after"},
-	'@': {0x0001: "is greater than or equal to", 0x0100: "is not less than", 0x0101: "does not come before"},
-	'C': {0x0100: "begins with"},
+	nodeEq:         {0x0003: "is", 0x0001: "is equal to"},
+	nodeNE:         {0x0100: "is not", 0x0001: "is not equal to"},
+	nodeLT:         {0x0001: "is less than", 0x0101: "comes before", 0x0100: "is not greater than or equal to"},
+	nodeGT:         {0x0001: "is greater than", 0x0101: "comes after", 0x0100: "is not less than or equal to"},
+	nodeLE:         {0x0001: "is less than or equal to", 0x0100: "is not greater than", 0x0101: "does not come after"},
+	nodeGE:         {0x0001: "is greater than or equal to", 0x0100: "is not less than", 0x0101: "does not come before"},
+	nodeStartsWith: {0x0100: "begins with"},
 }
 
 // ordinals names the element indexes AppleScript prints as words.
@@ -693,7 +693,7 @@ func (dc *decompState) expr(id nodeID) string {
 		if len(n.children) < 2 {
 			return "<" + op.tok + ">"
 		}
-		if n.typ == 'E' && n.flags&flagAltSyntax != 0 {
+		if n.typ == nodeContains && n.flags&flagAltSyntax != 0 {
 			container := dc.sub(n.children[0], op.prec+1)
 			if dc.isMyCall(n.children[0]) {
 				container = dc.expr(n.children[0]) // x is in my list
@@ -704,11 +704,11 @@ func (dc *decompState) expr(id nodeID) string {
 			}
 			return item + " is in " + container
 		}
-		if (n.typ == '=' || n.typ == '>') && n.flags == flagPossessive {
+		if (n.typ == nodeEq || n.typ == nodeNE) && n.flags == flagPossessive {
 			// `x is running` compiles to `running of x = true`.
-			if p, ok := dc.nodes[n.children[0]]; ok && p.typ == 'n' && len(p.children) == 2 {
+			if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && len(p.children) == 2 {
 				verb := " is "
-				if n.typ == '>' {
+				if n.typ == nodeNE {
 					verb = " is not "
 				}
 				return dc.expr(p.children[1]) + verb + dc.expr(p.children[0])
@@ -720,7 +720,7 @@ func (dc *decompState) expr(id nodeID) string {
 		// Script Editor parenthesizes `my f()` only as the right operand of
 		// arithmetic.
 		left, right := dc.sub(n.children[0], op.prec), dc.sub(n.children[1], op.prec+1)
-		if n.typ == 'a' { // ^ groups to the right: (x ^ 2) ^ 0.5, x ^ 2 ^ 0.5
+		if n.typ == nodePow { // ^ groups to the right: (x ^ 2) ^ 0.5, x ^ 2 ^ 0.5
 			left, right = dc.sub(n.children[0], op.prec+1), dc.sub(n.children[1], op.prec)
 		}
 		if dc.fromBytecode {
@@ -744,7 +744,7 @@ func (dc *decompState) expr(id nodeID) string {
 				right = "(" + right + ")"
 			}
 		}
-		if r, ok := dc.nodes[n.children[1]]; ok && op.prec >= 8 && r.typ == 'I' && !dc.isBuiltin(child0(r)) {
+		if r, ok := dc.nodes[n.children[1]]; ok && op.prec >= 8 && r.typ == nodeCall && !dc.isBuiltin(child0(r)) {
 			right = "(" + right + ")" // 2 * (f(x))
 		}
 		if dc.isMyCall(n.children[0]) && op.prec < 7 {
@@ -753,11 +753,11 @@ func (dc *decompState) expr(id nodeID) string {
 		if dc.isMyCall(n.children[1]) && op.prec < 7 {
 			right = dc.expr(n.children[1])
 		}
-		if n.typ == 'C' || n.typ == 'D' || n.typ == 'E' { // coercions tested for containment
-			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == 'c' {
+		if n.typ == nodeStartsWith || n.typ == nodeEndsWith || n.typ == nodeContains { // coercions tested for containment
+			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeCoerce {
 				left = "(" + dc.expr(n.children[0]) + ")"
 			}
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == 'c' {
+			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeCoerce {
 				right = "(" + dc.expr(n.children[1]) + ")"
 			}
 		}
@@ -765,20 +765,20 @@ func (dc *decompState) expr(id nodeID) string {
 	}
 
 	switch n.typ {
-	case 'o': // variable reference
+	case nodeVar: // variable reference
 		if len(n.children) == 0 {
 			return "<var>"
 		}
 		return dc.name(n.children[0])
 
-	case 'm':
+	case nodeLiteral:
 		return dc.litExpr(n)
 
-	case 'I':
+	case nodeCall:
 		dc.curCall = id
 		return dc.callExpr(n)
 
-	case 'l': // source-level wrapper: parentheses and/or the article "the"
+	case nodeLine: // source-level wrapper: parentheses and/or the article "the"
 		ch := firstPositive(n)
 		if ch == 0 {
 			return "()"
@@ -807,20 +807,20 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return inner
 
-	case 'H': // not — folded into "does not contain", "is not in", …
+	case nodeNot: // not — folded into "does not contain", "is not in", …
 		if inner, ok := dc.nodes[child(n, 0)]; ok && len(inner.children) == 2 {
 			a, b := inner.children[0], inner.children[1]
 			verb := ""
 			switch {
-			case inner.typ == 'E' && inner.flags&flagAltSyntax != 0:
+			case inner.typ == nodeContains && inner.flags&flagAltSyntax != 0:
 				a, b, verb = b, a, "is not in"
-			case inner.typ == 'E':
+			case inner.typ == nodeContains:
 				verb = "does not contain"
-			case inner.typ == 'D':
+			case inner.typ == nodeEndsWith:
 				verb = "does not end with"
-			case inner.typ == 'C' && inner.flags == 0x100:
+			case inner.typ == nodeStartsWith && inner.flags == 0x100:
 				verb = "does not begin with"
-			case inner.typ == 'C':
+			case inner.typ == nodeStartsWith:
 				verb = "does not start with"
 			}
 			if verb != "" {
@@ -844,13 +844,13 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return "not " + dc.sub(child(n, 0), precNot)
 
-	case 'd': // unary minus
-		if c, ok := dc.nodes[child(n, 0)]; ok && (dc.isOfRef(child(n, 0)) || c.typ == 'I') {
+	case nodeNegate: // unary minus
+		if c, ok := dc.nodes[child(n, 0)]; ok && (dc.isOfRef(child(n, 0)) || c.typ == nodeCall) {
 			return "-(" + dc.expr(child(n, 0)) + ")" // -(length of s), -(f(x))
 		}
 		return "-" + dc.sub(child(n, 0), precAtom)
 
-	case 'c': // coercion: [value, class]
+	case nodeCoerce: // coercion: [value, class]
 		if len(n.children) < 2 {
 			return "<as>"
 		}
@@ -858,8 +858,8 @@ func (dc *decompState) expr(id nodeID) string {
 		if dc.beta {
 			// Beta files store no parentheses, and as binds tighter than
 			// the arithmetic operators other than ^.
-			left = dc.sub(n.children[0], binOps['a'].prec)
-			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == 'n' {
+			left = dc.sub(n.children[0], binOps[nodePow].prec)
+			if c, ok := dc.nodes[n.children[0]]; ok && c.typ == nodeOf {
 				left = "(" + left + ")" // (word after selection) as styled text
 			}
 		}
@@ -868,17 +868,17 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return left + " as " + dc.expr(n.children[1])
 
-	case 'n': // property/element "of": [part, container]
+	case nodeOf: // property/element "of": [part, container]
 		if len(n.children) < 2 {
 			return "<of>"
 		}
 		if n.flags&(flagPossessive|flagAltSyntax) != 0 {
 			dc.targetCall(n.children[0]) // a call with a target: x's foo:y, my foo:y
 		}
-		if c, ok := dc.nodes[dc.unwrapBreak(n.children[1])]; ok && c.typ == 'f' && n.flags&flagAltSyntax != 0 {
+		if c, ok := dc.nodes[dc.unwrapBreak(n.children[1])]; ok && c.typ == nodeMe && n.flags&flagAltSyntax != 0 {
 			// A `¬` break before `my` wraps `me`; Script Editor drops it.
 			p, ok := dc.nodes[n.children[0]]
-			parens := ok && (binOps[p.typ].tok != "" || (p.typ == 'n' && dc.isInterleavedCall(child0(p))))
+			parens := ok && (binOps[p.typ].tok != "" || (p.typ == nodeOf && dc.isInterleavedCall(child0(p))))
 			saved := dc.inMy
 			dc.inMy = parens
 			part := dc.expr(n.children[0])
@@ -889,7 +889,7 @@ func (dc *decompState) expr(id nodeID) string {
 			return "my " + part
 		}
 		if n.flags&flagPossessive != 0 {
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == 'g' && n.flags&flagImplicitIts != 0 {
+			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
 				if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" {
 					part := dc.expr(n.children[0])
 					if dc.fromBytecode && strings.HasPrefix(part, "«") {
@@ -901,11 +901,11 @@ func (dc *decompState) expr(id nodeID) string {
 				}
 				return "its " + dc.expr(n.children[0]) // its file: file alone is the class
 			}
-			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == 'g' {
+			if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt {
 				if n.flags&flagAltSyntax != 0 {
 					return "it's " + dc.expr(n.children[0]) // kept by old compilers
 				}
-				if p, ok := dc.nodes[n.children[0]]; ok && p.typ == 'n' && dc.isInterleavedCall(child0(p)) {
+				if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeOf && dc.isInterleavedCall(child0(p)) {
 					return "its (" + dc.expr(n.children[0]) + ")"
 				}
 				return "its " + dc.expr(n.children[0])
@@ -914,18 +914,18 @@ func (dc *decompState) expr(id nodeID) string {
 			dc.inMy = false
 			container := dc.expr(n.children[1])
 			dc.inMy = inMy
-			if c, ok := dc.nodes[n.children[1]]; ok && (c.typ == 'c' || binOps[c.typ].tok != "" || dc.isCommand(n.children[1]) || dc.isOfRef(n.children[1]) && c.flags&flagPossessive == 0 && dc.isTargetedCall(n.children[0])) {
+			if c, ok := dc.nodes[n.children[1]]; ok && (c.typ == nodeCoerce || binOps[c.typ].tok != "" || dc.isCommand(n.children[1]) || dc.isOfRef(n.children[1]) && c.flags&flagPossessive == 0 && dc.isTargetedCall(n.children[0])) {
 				container = "(" + container + ")" // (a & b)'s length, (class "X" of y)'s f()
-			} else if ok && !inMy && c.typ != 'l' && dc.endsInInterleavedCall(n.children[1]) {
+			} else if ok && !inMy && c.typ != nodeLine && dc.endsInInterleavedCall(n.children[1]) {
 				container = "(" + container + ")" // (x's foo:y)'s bar
 			}
 			return container + "'s " + dc.expr(n.children[0])
 		}
-		if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == '8' || p.typ == '9') {
+		if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
 			// Insertion location: `before x`, `after x`, `front of x`, `back of x`.
-			words := map[byte]string{'8': "before ", '9': "after "}
+			words := map[byte]string{nodeBefore: "before ", nodeAfter: "after "}
 			if p.flags&flagThe != 0 {
-				words = map[byte]string{'8': "front of ", '9': "back of "}
+				words = map[byte]string{nodeBefore: "front of ", nodeAfter: "back of "}
 			}
 			prefix := ""
 			if c := child0(p); dc.osCode[c] != "" && dc.osCode[c] != "insl" {
@@ -934,11 +934,11 @@ func (dc *decompState) expr(id nodeID) string {
 			return prefix + words[p.typ] + dc.expr(n.children[1])
 		}
 		container := dc.expr(n.children[1])
-		if c, ok := dc.nodes[n.children[1]]; dc.isCommand(n.children[1]) || dc.isLabeledCall(n.children[1]) || dc.endsInInterleavedCall(n.children[1]) || ok && (c.typ == 'c' || c.typ == '6' || c.typ == 'N' || binOps[c.typ].tok != "") {
+		if c, ok := dc.nodes[n.children[1]]; dc.isCommand(n.children[1]) || dc.isLabeledCall(n.children[1]) || dc.endsInInterleavedCall(n.children[1]) || ok && (c.typ == nodeCoerce || c.typ == nodeWhose || c.typ == nodeRefTo || binOps[c.typ].tok != "") {
 			container = "(" + container + ")" // hours of (current date), x of (a & b), item 2 of (f of x by y)
 		}
 		part := dc.expr(n.children[0])
-		if p, ok := dc.nodes[n.children[0]]; ok && p.typ == 'm' && dc.osCode[child0(p)] != "" {
+		if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeLiteral && dc.osCode[child0(p)] != "" {
 			part = dc.nameAs(child0(p), kindProperty) // old compilers: a literal property code
 		}
 		if n.flags&flagThe != 0 {
@@ -951,16 +951,16 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return part + " of " + container
 
-	case 'r': // assignment in expression context — its value
+	case nodeSet: // assignment in expression context — its value
 		return dc.expr(child(n, 0))
 
-	case '1': // property or class name
+	case nodeProp: // property or class name
 		if len(n.children) == 0 {
 			return "<ref>"
 		}
 		return dc.name(n.children[0])
 
-	case '2': // every <class>
+	case nodeEvery: // every <class>
 		if len(n.children) == 0 {
 			return "every <>"
 		}
@@ -969,18 +969,18 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return "every " + dc.className(n.children[0])
 
-	case '3': // some <class>
+	case nodeSome: // some <class>
 		return "some " + dc.className(child0(n))
 
-	case '<': // middle <class>
+	case nodeMiddle: // middle <class>
 		return "middle " + dc.className(child0(n))
 
-	case '4': // <class> <index>
+	case nodeIndex: // <class> <index>
 		if len(n.children) < 2 {
 			return "<elem>"
 		}
 		if dc.osCode[n.children[0]] == "capp" {
-			if lit, ok := dc.nodes[n.children[1]]; ok && lit.typ == 'm' {
+			if lit, ok := dc.nodes[n.children[1]]; ok && lit.typ == nodeLiteral {
 				if t, ok := dc.wrappedText(child0(lit)); ok {
 					if renamed, ok := scopeAliases[t]; ok {
 						return "application " + quoteAS(renamed)
@@ -989,14 +989,14 @@ func (dc *decompState) expr(id nodeID) string {
 			}
 		}
 		if n.flags&flagNumericOrdinal != 0 {
-			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == 'm' && len(idx.children) > 0 {
+			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
 				if v, ok := dc.intByRef[idx.children[0]]; ok && v > 0 {
 					return numericOrdinal(v) + " " + dc.className(n.children[0])
 				}
 			}
 		}
 		if n.flags&(flagAltSyntax|flagThe) != 0 {
-			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == 'm' && len(idx.children) > 0 {
+			if idx, ok := dc.nodes[n.children[1]]; ok && idx.typ == nodeLiteral && len(idx.children) > 0 {
 				if v, ok := dc.intByRef[idx.children[0]]; ok {
 					words := ordinals
 					if n.flags&flagThe != 0 {
@@ -1019,7 +1019,7 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return class + " " + dc.sub(n.children[1], precAtom)
 
-	case '7': // <class> <from> thru <to>
+	case nodeRange: // <class> <from> thru <to>
 		if len(n.children) < 3 {
 			return "<range>"
 		}
@@ -1037,38 +1037,38 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return cls + " " + dc.rangeBound(n.children[1], n.children[0]) + thru + dc.rangeBound(n.children[2], n.children[0])
 
-	case ';':
+	case nodeEnd:
 		if n.flags&flagThe != 0 {
 			return "back" // make new … at back
 		}
 		return "end"
 
-	case 'f':
+	case nodeMe:
 		return "me"
 
-	case 'O': // bytecode decompiler: a tell used as a value
+	case nodeTell: // bytecode decompiler: a tell used as a value
 		return "(tell " + dc.expr(child(n, 1)) + " to " + dc.expr(child(n, 0)) + ")"
 
-	case '~': // bytecode decompiler: optional parameter `x as class : default`
+	case nodeOptionalParam: // bytecode decompiler: optional parameter `x as class : default`
 		return dc.expr(child(n, 0)) + " : " + dc.expr(child(n, 1))
 
-	case 'g':
+	case nodeIt:
 		return "it"
 
-	case 'M': // continue: pass a call to the parent script
+	case nodeContinue: // continue: pass a call to the parent script
 		dc.targetCall(child(n, 0)) // continue initWithFrame:frame
 		return "continue " + dc.expr(child(n, 0))
 
-	case 'e': // get
+	case nodeGet: // get
 		return "get " + dc.expr(child(n, 0))
 
-	case ':':
+	case nodeBeginning:
 		if n.flags&flagThe != 0 {
 			return "front" // make new … at front
 		}
 		return "beginning"
 
-	case '5': // <class> id <value>
+	case nodeKey: // <class> id <value>
 		if len(n.children) < 2 {
 			return "<by-id>"
 		}
@@ -1086,13 +1086,13 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return dc.className(n.children[0]) + form + dc.sub(n.children[1], precAtom)
 
-	case 'N':
-		if c, ok := dc.nodes[child(n, 0)]; ok && c.typ == '6' {
+	case nodeRefTo:
+		if c, ok := dc.nodes[child(n, 0)]; ok && c.typ == nodeWhose {
 			return "a reference to (" + dc.expr(child(n, 0)) + ")" // a reference to (first item whose …)
 		}
 		return "a reference to " + dc.expr(child(n, 0))
 
-	case '6': // filter: every X whose condition
+	case nodeWhose: // filter: every X whose condition
 		if len(n.children) < 2 {
 			return "<filter>"
 		}
@@ -1105,13 +1105,13 @@ func (dc *decompState) expr(id nodeID) string {
 		}
 		return dc.expr(n.children[0]) + kw + dc.expr(n.children[1])
 
-	case 'J': // list literal: children[0] is a cons chain
+	case nodeList: // list literal: children[0] is a cons chain
 		return "{" + dc.joinItems(child(n, 0)) + "}"
 
-	case 'v': // list literal written with brackets
+	case nodeLinkedList: // list literal written with brackets
 		return "[" + dc.joinItems(child(n, 0)) + "]"
 
-	case 'K': // record literal: children[0] is a chain of [key, value, next] cells
+	case nodeRecord: // record literal: children[0] is a chain of [key, value, next] cells
 		var fields []string
 		ref := child(n, 0)
 		seen := make(map[nodeID]bool)
@@ -1161,22 +1161,22 @@ func (dc *decompState) prec(id nodeID) int {
 		return op.prec
 	}
 	switch n.typ {
-	case 'I': // interleaved calls (`x's foo:y`) are parenthesized as operands
+	case nodeCall: // interleaved calls (`x's foo:y`) are parenthesized as operands
 		if _, ok := dc.interleaved(n); ok && dc.targeted[id] {
 			return -1
 		}
-	case 'n':
+	case nodeOf:
 		if dc.isMyCall(id) {
 			return -1
 		}
 		if n.flags&flagPossessive != 0 {
 			return dc.prec(child0(n))
 		}
-	case 'H':
+	case nodeNot:
 		return precNot
-	case 'c':
+	case nodeCoerce:
 		return precAs
-	case '6': // a whose clause runs to the end of the expression
+	case nodeWhose: // a whose clause runs to the end of the expression
 		return 0
 	}
 	return precAtom
@@ -1186,12 +1186,12 @@ func (dc *decompState) prec(id nodeID) int {
 // target so that it renders with interleaved syntax.
 func (dc *decompState) targetCall(id nodeID) {
 	n, ok := dc.nodes[id]
-	if ok && n.typ == 'l' {
+	if ok && n.typ == nodeLine {
 		// After one `¬` the call is still foo:x; after two, foo_(x).
 		id = firstPositive(n)
 		n, ok = dc.nodes[id]
 	}
-	if ok && n.typ == 'I' {
+	if ok && n.typ == nodeCall {
 		if dc.targeted == nil {
 			dc.targeted = map[nodeID]bool{}
 		}
@@ -1202,10 +1202,10 @@ func (dc *decompState) targetCall(id nodeID) {
 // isOfRef reports whether id is a bare `x of y` reference (not my/its/'s).
 func (dc *decompState) isOfRef(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	if !ok || n.typ != 'n' || n.flags&flagThe != 0 || dc.isMyCall(id) {
+	if !ok || n.typ != nodeOf || n.flags&flagThe != 0 || dc.isMyCall(id) {
 		return false
 	}
-	if p, ok := dc.nodes[child0(n)]; ok && (p.typ == '8' || p.typ == '9') {
+	if p, ok := dc.nodes[child0(n)]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
 		return false
 	}
 	return true
@@ -1214,7 +1214,7 @@ func (dc *decompState) isOfRef(id nodeID) bool {
 // isArithRef reports whether id is a reference that Script Editor puts in
 // parentheses inside arithmetic: `(x of y) + 1`, `(x's y) + 1`, `(item v) - 2`.
 func (dc *decompState) isArithRef(id nodeID) bool {
-	if n, ok := dc.nodes[id]; ok && n.typ == '4' {
+	if n, ok := dc.nodes[id]; ok && n.typ == nodeIndex {
 		return true
 	}
 	return dc.isOfRef(id)
@@ -1222,7 +1222,7 @@ func (dc *decompState) isArithRef(id nodeID) bool {
 
 // unwrapBreak skips a wrapper that only records a `¬` break before id.
 func (dc *decompState) unwrapBreak(id nodeID) nodeID {
-	if n, ok := dc.nodes[id]; ok && n.typ == 'l' && n.flags&(flagParens|flagThe) == 0 && n.flags&flagContinuation != 0 {
+	if n, ok := dc.nodes[id]; ok && n.typ == nodeLine && n.flags&(flagParens|flagThe) == 0 && n.flags&flagContinuation != 0 {
 		return firstPositive(n)
 	}
 	return id
@@ -1232,7 +1232,7 @@ func (dc *decompState) unwrapBreak(id nodeID) nodeID {
 func (dc *decompState) unwrap(id nodeID) nodeID {
 	for range 16 {
 		n, ok := dc.nodes[id]
-		if !ok || n.typ != 'l' {
+		if !ok || n.typ != nodeLine {
 			break
 		}
 		id = firstPositive(n)
@@ -1252,28 +1252,28 @@ func (dc *decompState) endsInInterleavedCall(id nodeID) bool {
 	if !ok {
 		return false
 	}
-	if n.typ == 'n' && n.flags&(flagPossessive|flagAltSyntax) != 0 {
+	if n.typ == nodeOf && n.flags&(flagPossessive|flagAltSyntax) != 0 {
 		return dc.endsInInterleavedCall(child0(n))
 	}
-	return n.typ == 'I' && dc.targeted[id] && dc.isInterleavedCall(id)
+	return n.typ == nodeCall && dc.targeted[id] && dc.isInterleavedCall(id)
 }
 
 // isParenExpr reports whether an 'l' node is a parenthesized expression used
 // as a statement, rather than a (possibly commented) source line.
 func (dc *decompState) isParenExpr(n nodeRec) bool {
 	_, comment := dc.comments[child(n, 1)]
-	return n.typ == 'l' && n.flags&flagParens != 0 && !comment
+	return n.typ == nodeLine && n.flags&flagParens != 0 && !comment
 }
 
 // isInterleavedCall reports whether id (possibly parenthesized) is a user
 // handler call that renders with interleaved syntax.
 func (dc *decompState) isInterleavedCall(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	for steps := 0; ok && n.typ == 'l' && steps < 64; steps++ {
+	for steps := 0; ok && n.typ == nodeLine && steps < 64; steps++ {
 		id = firstPositive(n)
 		n, ok = dc.nodes[id]
 	}
-	if !ok || n.typ != 'I' || dc.isBuiltin(child0(n)) {
+	if !ok || n.typ != nodeCall || dc.isBuiltin(child0(n)) {
 		return false
 	}
 	_, inter := dc.interleaved(n)
@@ -1283,30 +1283,30 @@ func (dc *decompState) isInterleavedCall(id nodeID) bool {
 // isMyCall reports whether id is `my handler(…)`.
 func (dc *decompState) isMyCall(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	if !ok || n.typ != 'n' {
+	if !ok || n.typ != nodeOf {
 		return false
 	}
 	c, ok := dc.nodes[dc.unwrapBreak(child(n, 1))]
-	return ok && c.typ == 'f' && n.flags&flagAltSyntax != 0
+	return ok && c.typ == nodeMe && n.flags&flagAltSyntax != 0
 }
 
 // rangeBound renders one end of a range of class: text my i thru -1, but
 // text (my f(x)) thru -1.
 func (dc *decompState) rangeBound(id, class nodeID) string {
-	if b, ok := dc.nodes[id]; ok && b.typ == '4' && b.flags == 0 && len(b.children) == 2 {
+	if b, ok := dc.nodes[id]; ok && b.typ == nodeIndex && b.flags == 0 && len(b.children) == 2 {
 		if code, ok := dc.osCode[b.children[0]]; ok && code == dc.osCode[class] {
 			id = b.children[1] // text 1 thru -5, stored as text 1 thru (text -5)
 		}
 	}
 	if dc.isMyCall(id) {
-		if c, ok := dc.nodes[child0(dc.nodes[id])]; !ok || c.typ != 'I' {
+		if c, ok := dc.nodes[child0(dc.nodes[id])]; !ok || c.typ != nodeCall {
 			return dc.expr(id)
 		}
 	}
 	if dc.isOfRef(id) || dc.isLabeledCall(id) {
 		return "(" + dc.expr(id) + ")" // text (length of s) thru -1
 	}
-	if b, ok := dc.nodes[id]; ok && dc.fromBytecode && b.typ == '4' {
+	if b, ok := dc.nodes[id]; ok && dc.fromBytecode && b.typ == nodeIndex {
 		// text (text item 2) thru (text item -1) of p compiles differently
 		// from the same without parentheses.
 		return "(" + dc.expr(id) + ")"
@@ -1318,13 +1318,13 @@ func (dc *decompState) rangeBound(id, class nodeID) string {
 // with labeled parameters: mk of x by y.
 func (dc *decompState) isLabeledCall(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	return ok && n.typ == 'I' && len(n.children) > 2 && !dc.isBuiltin(n.children[0]) && child(n, 2) != 0
+	return ok && n.typ == nodeCall && len(n.children) > 2 && !dc.isBuiltin(n.children[0]) && child(n, 2) != 0
 }
 
 // isAppLiteral reports whether id is an application specifier literal.
 func (dc *decompState) isAppLiteral(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	if !ok || n.typ != 'm' {
+	if !ok || n.typ != nodeLiteral {
 		return false
 	}
 	_, app := dc.appByID[child0(n)]
@@ -1338,7 +1338,7 @@ func (dc *decompState) mentionsLabel(id nodeID, depth int) bool {
 	if !ok || depth > 64 {
 		return false
 	}
-	if n.typ == 'o' {
+	if n.typ == nodeVar {
 		return dc.cmdLabels[strings.ToLower(dc.name(child0(n)))] // a name, or a term as a name
 	}
 	for _, c := range n.children {

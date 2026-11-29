@@ -32,7 +32,7 @@ func DecompileBytecode(f *File) (string, error) {
 		return "", err
 	}
 	out := b.out
-	out.wraps[0] = []nodeID{-1, b.node('k', b.cons(items))}
+	out.wraps[0] = []nodeID{-1, b.node(nodeBlock, b.cons(items))}
 	return decompileWith(out), nil
 }
 
@@ -110,7 +110,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 				}
 				if prev, ok := b.emittedScripts[e]; ok {
 					// property sort : mergeSort, for a handler written above.
-					items = append(items, b.node('l', b.node('j', b.keyRef(name), b.node('o', b.keyRef(prev)))))
+					items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), b.node(nodeVar, b.keyRef(prev)))))
 					continue
 				}
 				def, err := b.handlerDef(h, e)
@@ -121,7 +121,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					b.emittedScripts = map[*fasBlock]fasValue{}
 				}
 				b.emittedScripts[e] = h.name
-				items = append(items, def, b.node('l'))
+				items = append(items, def, b.node(nodeLine))
 				continue
 			case 15:
 				if n, ok := name.(string); ok && top && globalNames[strings.ToLower(n)] {
@@ -130,7 +130,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 				// A script object: {name, _, _, table}.
 				if prev, ok := b.emittedScripts[e]; ok && len(e.items) >= 4 {
 					// property suite : S, for a script S written above.
-					items = append(items, b.node('l', b.node('j', b.keyRef(name), b.node('o', b.keyRef(prev)))))
+					items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), b.node(nodeVar, b.keyRef(prev)))))
 					continue
 				}
 				if len(e.items) >= 4 {
@@ -150,8 +150,8 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 						// a property unnamed; the property names it.
 						objName = name
 					}
-					obj := b.node('h', b.keyRef(objName), b.node('k', b.cons(inner)))
-					items = append(items, b.node('l', obj), b.node('l'))
+					obj := b.node(nodeScript, b.keyRef(objName), b.node(nodeBlock, b.cons(inner)))
+					items = append(items, b.node(nodeLine, obj), b.node(nodeLine))
 					continue
 				}
 			}
@@ -168,11 +168,11 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 				value = b.literal(p)
 			case *fasBlock:
 				if p.kind == 15 && len(p.items) == 0 {
-					value = b.node('1', b.termRef(fasCode{kind: osKindCode, code: "ascr"})) // AppleScript
+					value = b.node(nodeProp, b.termRef(fasCode{kind: osKindCode, code: "ascr"})) // AppleScript
 				}
 			}
 			if value != 0 {
-				items = append(items, b.node('l', b.node('j', b.keyRef(name), value)))
+				items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), value)))
 			}
 			continue
 		}
@@ -195,8 +195,8 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 			if n, ok := name.(string); ok {
 				b.prior[strings.ToLower(n)] = true
 			}
-			prop := b.node('j', b.keyRef(name), b.literal(entry))
-			items = append(items, b.node('l', prop))
+			prop := b.node(nodeProperty, b.keyRef(name), b.literal(entry))
+			items = append(items, b.node(nodeLine, prop))
 		}
 	}
 	if n := len(items); !top && n > 0 && len(b.out.nodes[items[n-1]].children) == 0 {
@@ -204,7 +204,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	}
 	if top {
 		if globals := b.globals(table[2:]); len(globals) > 0 {
-			items = append([]nodeID{b.node('l', b.node('p', b.cons(globals)))}, items...)
+			items = append([]nodeID{b.node(nodeLine, b.node(nodeGlobal, b.cons(globals)))}, items...)
 		}
 	}
 	if len(runBody) > 0 {
@@ -217,9 +217,9 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		if !b.usesAdditions(uses) && b.callsAdditions() {
 			// Standard Additions commands compile only before a `use` that
 			// leaves them out, so these came last.
-			items = append(append(items, b.node('l')), uses...)
+			items = append(append(items, b.node(nodeLine)), uses...)
 		} else {
-			items = append(append(uses, b.node('l')), items...)
+			items = append(append(uses, b.node(nodeLine)), items...)
 		}
 	}
 	return items, nil
@@ -229,7 +229,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 func (b *bcBuilder) usesAdditions(uses []nodeID) bool {
 	for _, u := range uses {
 		x := b.out.nodes[child0(b.out.nodes[u])]
-		if t, ok := b.out.nodes[child(x, 1)]; ok && t.typ == '2' && b.out.osCode[child0(t)] == "osax" {
+		if t, ok := b.out.nodes[child(x, 1)]; ok && t.typ == nodeEvery && b.out.osCode[child0(t)] == "osax" {
 			return true
 		}
 	}
@@ -299,7 +299,7 @@ func (b *bcBuilder) globals(entries []fasValue) []nodeID {
 				continue
 			}
 			seen[strings.ToLower(name)] = true
-			out = append(out, b.node('o', b.nameRef(name)))
+			out = append(out, b.node(nodeVar, b.nameRef(name)))
 		}
 	}
 	return out
@@ -327,7 +327,7 @@ func (b *bcBuilder) handlerBody(h handlerCode, kind int) ([]nodeID, error) {
 	if n := len(prog); err == nil && n >= 3 && prog[n-1].name == "Return" && bh.blankTail(n-1) {
 		// A blank line (or comment) after the last statement compiles to
 		// this tail instead of a bare Return.
-		stmts = append(stmts, b.node('l'))
+		stmts = append(stmts, b.node(nodeLine))
 	}
 	if err == nil && kind != bodyInit {
 		if decl := bh.localDecl(kind == bodyRun); decl != 0 {
@@ -446,7 +446,7 @@ func (bh *bcHandler) localDecl(run bool) nodeID {
 	for i := np; i <= k; i++ {
 		names = append(names, bh.varRef(i))
 	}
-	return bh.b.node('l', bh.b.node('q', bh.b.cons(names)))
+	return bh.b.node(nodeLine, bh.b.node(nodeLocal, bh.b.cons(names)))
 }
 
 // handlerDef builds an 'i' handler definition node.
@@ -455,11 +455,11 @@ func (b *bcBuilder) handlerDef(h handlerCode, blk *fasBlock) (nodeID, error) {
 	if err != nil {
 		return 0, err
 	}
-	body := b.node('k', b.cons(stmts))
+	body := b.node(nodeBlock, b.cons(stmts))
 	var params []nodeID
 	for _, p := range h.params {
 		if name, ok := p.(string); ok {
-			params = append(params, b.node('o', b.nameRef(name)))
+			params = append(params, b.node(nodeVar, b.nameRef(name)))
 		} else {
 			params = append(params, b.literal(p))
 		}
@@ -475,11 +475,11 @@ func (b *bcBuilder) handlerDef(h handlerCode, blk *fasBlock) (nodeID, error) {
 		if h.hasPattern {
 			var names []nodeID
 			for _, p := range h.pattern {
-				names = append(names, b.node('o', b.nameRef(p)))
+				names = append(names, b.node(nodeVar, b.nameRef(p)))
 			}
-			direct = b.node('J', b.cons(names))
+			direct = b.node(nodeList, b.cons(names))
 		}
-		sig = b.node('I', nameRef, direct, b.labeledParams(blk))
+		sig = b.node(nodeCall, nameRef, direct, b.labeledParams(blk))
 	} else {
 		plist := b.ref()
 		if h.direct && len(params) == 1 {
@@ -487,9 +487,9 @@ func (b *bcBuilder) handlerDef(h handlerCode, blk *fasBlock) (nodeID, error) {
 		} else if len(params) > 0 {
 			plist = b.cons(params)
 		}
-		sig = b.node('I', nameRef, plist, b.labeledParams(blk))
+		sig = b.node(nodeCall, nameRef, plist, b.labeledParams(blk))
 	}
-	return b.node('i', sig, body), nil
+	return b.node(nodeHandler, sig, body), nil
 }
 
 // labeledParams builds the given/preposition cells from a handler block's
@@ -503,7 +503,7 @@ func (b *bcBuilder) labeledParams(blk *fasBlock) nodeID {
 	for i := range bind.keys {
 		keys = append(keys, b.keyRef(bind.keys[i]))
 		if name, ok := bind.values[i].(string); ok {
-			values = append(values, b.node('o', b.nameRef(name)))
+			values = append(values, b.node(nodeVar, b.nameRef(name)))
 		} else {
 			values = append(values, b.literal(bind.values[i]))
 		}
@@ -540,53 +540,53 @@ func (b *bcBuilder) specBlock(x *fasBlock) (nodeID, bool) {
 		if c, ok := container.(*fasBlock); ok && c.kind == 20 && len(c.items) == 1 {
 			container = c.items[0] // only the outermost reference says "a reference to"
 		}
-		return b.node('n', part, b.literal(container))
+		return b.node(nodeOf, part, b.literal(container))
 	}
 	key := func(v fasValue) nodeID { return b.keyRef(v) }
 	switch {
 	case x.kind == 20 && len(it) == 1:
-		return b.node('N', b.literal(it[0])), true
+		return b.node(nodeRefTo, b.literal(it[0])), true
 	case x.kind == 21 && len(it) == 2:
-		part := b.node('1', key(it[1]))
+		part := b.node(nodeProp, key(it[1]))
 		if _, ident := it[1].(string); ident {
-			part = b.node('o', key(it[1]))
+			part = b.node(nodeVar, key(it[1]))
 		}
 		if c, ok := it[0].(fasCode); ok && c.code == "cura" {
-			id := b.node('n', part, b.literal(it[0]))
-			b.out.nodes[id] = nodeRec{typ: 'n', flags: flagPossessive, children: b.out.nodes[id].children}
+			id := b.node(nodeOf, part, b.literal(it[0]))
+			b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagPossessive, children: b.out.nodes[id].children}
 			return id, true
 		}
 		return withContainer(part), true
 	case x.kind == 22 && len(it) == 2:
-		return withContainer(b.node('2', key(it[1]))), true
+		return withContainer(b.node(nodeEvery, key(it[1]))), true
 	case x.kind == 23 && len(it) == 2:
-		return withContainer(b.node('3', key(it[1]))), true
+		return withContainer(b.node(nodeSome, key(it[1]))), true
 	case x.kind == 24 && len(it) == 3:
-		return withContainer(b.node('4', key(it[1]), b.literal(it[2]))), true
+		return withContainer(b.node(nodeIndex, key(it[1]), b.literal(it[2]))), true
 	case x.kind == 25 && len(it) >= 3:
 		form := fasValue(fasCode{kind: osKindCode, code: "name"})
 		if len(it) >= 4 {
 			form = it[3]
 		}
-		return withContainer(b.node('5', key(it[1]), b.literal(it[2]), key(form))), true
+		return withContainer(b.node(nodeKey, key(it[1]), b.literal(it[2]), key(form))), true
 	case x.kind == 27 && len(it) == 4:
-		n := b.node('7', key(it[1]), b.literal(it[2]), b.literal(it[3]))
-		b.out.nodes[n] = nodeRec{typ: '7', flags: flagThe, children: b.out.nodes[n].children}
+		n := b.node(nodeRange, key(it[1]), b.literal(it[2]), b.literal(it[3]))
+		b.out.nodes[n] = nodeRec{typ: nodeRange, flags: flagThe, children: b.out.nodes[n].children}
 		return withContainer(n), true
 	case x.kind == 30 && len(it) == 1:
-		return withContainer(b.node(':')), true
+		return withContainer(b.node(nodeBeginning)), true
 	case x.kind == 31 && len(it) == 1:
-		return withContainer(b.node(';')), true
+		return withContainer(b.node(nodeEnd)), true
 	case x.kind == 32 && len(it) == 1:
-		return withContainer(b.node('<')), true
+		return withContainer(b.node(nodeMiddle)), true
 	case x.kind == 123 && len(it) == 3:
 		// An optional/typed handler parameter: name [as class] [: default].
-		v := b.node('o', key(it[0]))
+		v := b.node(nodeVar, key(it[0]))
 		if it[1] != nil {
-			v = b.node('c', v, b.literal(it[1]))
+			v = b.node(nodeCoerce, v, b.literal(it[1]))
 		}
 		if it[2] != nil {
-			return b.node('~', v, b.literal(it[2])), true
+			return b.node(nodeOptionalParam, v, b.literal(it[2])), true
 		}
 		return v, true
 	}
@@ -631,7 +631,7 @@ func (b *bcBuilder) useStatements(v fasValue) []nodeID {
 					val = blk.items[0] // the reference, not `a reference to`
 				}
 				target, targetValue = b.literal(val), val
-				if t := b.out.nodes[target]; t.typ == '2' {
+				if t := b.out.nodes[target]; t.typ == nodeEvery {
 					t.flags = flagAltSyntax // use scripting additions (plural)
 					b.out.nodes[target] = t
 				}
@@ -641,18 +641,18 @@ func (b *bcBuilder) useStatements(v fasValue) []nodeID {
 			}
 		}
 		if target == 0 {
-			target = b.node('1', b.termRef(fasCode{kind: osKindCode, code: "ascr"}))
+			target = b.node(nodeProp, b.termRef(fasCode{kind: osKindCode, code: "ascr"}))
 		}
 		labels := b.ref()
 		if len(keys) > 0 {
 			labels = b.cells(keys, values)
 		}
-		use := b.node('x', b.ref(), target, labels)
+		use := b.node(nodeUse, b.ref(), target, labels)
 		if b.useTargets == nil {
 			b.useTargets = map[string]nodeID{}
 		}
 		b.useTargets[b.useKey(targetValue)] = use
-		out = append(out, b.node('l', use))
+		out = append(out, b.node(nodeLine, use))
 	}
 	return out
 }
@@ -675,8 +675,8 @@ func (b *bcBuilder) scriptInit(blk *fasBlock) ([]nodeID, error) {
 	var props, rest []nodeID
 	for _, st := range stmts {
 		n := b.out.nodes[child0(b.out.nodes[st])]
-		if n.typ == 'r' && len(n.children) == 2 {
-			if t := b.out.nodes[n.children[1]]; t.typ == 'o' && own[b.out.refName[child0(t)]] {
+		if n.typ == nodeSet && len(n.children) == 2 {
+			if t := b.out.nodes[n.children[1]]; t.typ == nodeVar && own[b.out.refName[child0(t)]] {
 				if b.out.osCode[child0(t)] == "pimr" {
 					// use framework "X" inside the script object.
 					if uses := b.usesFromNode(n.children[0]); len(uses) > 0 {
@@ -684,11 +684,11 @@ func (b *bcBuilder) scriptInit(blk *fasBlock) ([]nodeID, error) {
 						continue
 					}
 				}
-				props = append(props, b.node('l', b.node('j', child0(t), n.children[0])))
+				props = append(props, b.node(nodeLine, b.node(nodeProperty, child0(t), n.children[0])))
 				continue
 			}
 		}
-		if n.typ == 'j' { // property parent : …, in declaration order
+		if n.typ == nodeProperty { // property parent : …, in declaration order
 			props = append(props, st)
 			continue
 		}
@@ -700,7 +700,7 @@ func (b *bcBuilder) scriptInit(blk *fasBlock) ([]nodeID, error) {
 // isBlankLine reports whether stmt is an empty line node.
 func (b *bcBuilder) isBlankLine(stmt nodeID) bool {
 	n, ok := b.out.nodes[stmt]
-	return ok && n.typ == 'l' && len(n.children) == 0
+	return ok && n.typ == nodeLine && len(n.children) == 0
 }
 
 // paramVarCount counts the variables a handler's parameters name: one for
@@ -726,11 +726,11 @@ func paramVarCount(params []fasValue) int {
 // statements.
 func (b *bcBuilder) usesFromNode(list nodeID) []nodeID {
 	l := b.out.nodes[list]
-	if l.typ == 'b' && len(l.children) == 2 && b.out.osCode[child0(b.out.nodes[l.children[0]])] == "pimr" {
+	if l.typ == nodeConcat && len(l.children) == 2 && b.out.osCode[child0(b.out.nodes[l.children[0]])] == "pimr" {
 		// A later use: required import items & {{item:…}}.
 		return b.usesFromNode(l.children[1])
 	}
-	if l.typ != 'J' {
+	if l.typ != nodeList {
 		return nil
 	}
 	var out []nodeID
@@ -740,7 +740,7 @@ func (b *bcBuilder) usesFromNode(list nodeID) []nodeID {
 			break
 		}
 		rec := b.out.nodes[cell[0]]
-		if rec.typ != 'K' {
+		if rec.typ != nodeRecord {
 			return nil
 		}
 		var target nodeID
@@ -749,7 +749,7 @@ func (b *bcBuilder) usesFromNode(list nodeID) []nodeID {
 			switch code := b.out.osCode[c[0]]; {
 			case code == "cobj" || b.out.refName[c[0]] == "item":
 				target = c[1]
-				if t := b.out.nodes[target]; t.typ == 'N' {
+				if t := b.out.nodes[target]; t.typ == nodeRefTo {
 					target = child0(t) // the reference, not a reference to
 				}
 			case code == "vers" || b.out.refName[c[0]] == "version":
@@ -766,7 +766,7 @@ func (b *bcBuilder) usesFromNode(list nodeID) []nodeID {
 		if len(keys) > 0 {
 			labels = b.cells(keys, values)
 		}
-		out = append(out, b.node('l', b.node('x', b.ref(), target, labels)))
+		out = append(out, b.node(nodeLine, b.node(nodeUse, b.ref(), target, labels)))
 		ref = cell[1]
 	}
 	return out

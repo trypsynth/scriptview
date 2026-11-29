@@ -6,7 +6,7 @@ import "strings"
 func (dc *decompState) topLevelStmts(handlerBodyIDs map[nodeID]bool) []string {
 	for _, id := range dc.nodeOrder {
 		n := dc.nodes[id]
-		if n.typ != 'k' || handlerBodyIDs[id] {
+		if n.typ != nodeBlock || handlerBodyIDs[id] {
 			continue
 		}
 		if len(n.children) == 0 || n.children[0] <= 0 {
@@ -29,7 +29,7 @@ func (dc *decompState) handlerDef(id nodeID, depth int) []string {
 		return []string{indent + "-- incomplete handler"}
 	}
 	sig, ok := dc.nodes[n.children[0]]
-	if !ok || sig.typ != 'I' || len(sig.children) == 0 {
+	if !ok || sig.typ != nodeCall || len(sig.children) == 0 {
 		return []string{indent + "-- missing handler signature"}
 	}
 	name := dc.name(sig.children[0])
@@ -64,8 +64,8 @@ func (dc *decompState) block(kID nodeID, depth int) []string {
 	if !ok {
 		return nil
 	}
-	if kNode.typ != 'k' {
-		if kNode.typ == 'l' && (kNode.flags&flagThe != 0 || dc.isContinuedExpr(kNode)) {
+	if kNode.typ != nodeBlock {
+		if kNode.typ == nodeLine && (kNode.flags&flagThe != 0 || dc.isContinuedExpr(kNode)) {
 			// A lone expression as the whole body: `the (current date)'s time`.
 			return []string{strings.Repeat("\t", depth) + dc.expr(kID)}
 		}
@@ -120,7 +120,7 @@ func (dc *decompState) tellStmt(n nodeRec, depth int) []string {
 		}
 		// `tell a to tell b`, `tell a to repeat …`: a compound statement
 		// follows `to` and carries the block.
-		if bn, ok := dc.nodes[n.children[0]]; ok && bn.typ != 'k' {
+		if bn, ok := dc.nodes[n.children[0]]; ok && bn.typ != nodeBlock {
 			if brk { // `tell a to ¬` then the compound statement one level in
 				return append([]string{indent + "tell " + target + " to ¬"}, dc.stmt(n.children[0], depth+1)...)
 			}
@@ -142,7 +142,7 @@ func (dc *decompState) tryStmt(n nodeRec, depth int) []string {
 	lines := []string{dc.hdr(indent+"try", child(n, 0))}
 	lines = append(lines, dc.body(child(n, 0), depth+1)...)
 	handler := child(n, 2)
-	if spec, ok := dc.nodes[child(n, 1)]; ok && spec.typ == 'R' {
+	if spec, ok := dc.nodes[child(n, 1)]; ok && spec.typ == nodeError {
 		clause := dc.errorClause(spec)
 		if handler != 0 || clause != "error" {
 			lines = append(lines, dc.hdr(indent+"on "+clause, handler))
@@ -170,7 +170,7 @@ func (dc *decompState) errorClause(n nodeRec) string {
 // isStmtNode returns true for node types that can head a statement.
 func isStmtNode(typ byte) bool {
 	switch typ {
-	case 'l', 'r', 's', 'L', 'Z', 'O', 'Q', 'T', 'U', 'V', 'W', 'X', 'Y', 'S', 'I', 'k', 'i', 'j', 'p', 'q', 'x', 'P', 'R', 't', 'u', 'w', 'h':
+	case nodeLine, nodeSet, nodeCopy, nodeReturn, nodeIf, nodeTell, nodeTry, nodeRepeat, nodeRepeatTimes, nodeRepeatWhile, nodeRepeatUntil, nodeRepeatIn, nodeRepeatFrom, nodeExitRepeat, nodeCall, nodeBlock, nodeHandler, nodeProperty, nodeGlobal, nodeLocal, nodeUse, nodeConsider, nodeError, nodeTimeout, nodeTransaction, nodeUsingTerms, nodeScript:
 		return true
 	}
 	return false
@@ -199,8 +199,8 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 	line := func(s string) []string { return []string{indent + s} }
 
 	switch n.typ {
-	case 'l': // source line: [statement, comment, comment text]; empty = blank line
-		if cn, ok := dc.nodes[child(n, 0)]; ok && dc.isParenExpr(n) && (!isStmtNode(cn.typ) || cn.typ == 'I') {
+	case nodeLine: // source line: [statement, comment, comment text]; empty = blank line
+		if cn, ok := dc.nodes[child(n, 0)]; ok && dc.isParenExpr(n) && (!isStmtNode(cn.typ) || cn.typ == nodeCall) {
 			return line(dc.expr(id)) // a parenthesized expression statement
 		}
 		if dc.isContinuedExpr(n) {
@@ -232,19 +232,19 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		}
 		return out
 
-	case 'i':
+	case nodeHandler:
 		return dc.handlerDef(id, depth)
 
-	case 'j': // property: [name, initial value]
+	case nodeProperty: // property: [name, initial value]
 		if len(n.children) < 2 {
 			return line("-- property (incomplete)")
 		}
 		return line("property " + dc.name(n.children[0]) + " : " + dc.expr(n.children[1]))
 
-	case 'p': // global: [name chain]
+	case nodeGlobal: // global: [name chain]
 		return line("global " + strings.Join(dc.argChain(child(n, 0)), ", "))
 
-	case 'x': // use: [name, target, labeled params]
+	case nodeUse: // use: [name, target, labeled params]
 		var head strings.Builder
 		head.WriteString("use ")
 		if nm := child0(n); nm < 0 && dc.resolvable(nm) {
@@ -267,13 +267,13 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		}
 		return line(head.String())
 
-	case 'q': // local: [name chain]
+	case nodeLocal: // local: [name chain]
 		return line("local " + strings.Join(dc.argChain(child(n, 0)), ", "))
 
-	case 'R':
+	case nodeError:
 		return line(dc.errorClause(n))
 
-	case 't': // with timeout: [body, seconds]
+	case nodeTimeout: // with timeout: [body, seconds]
 		secs := dc.operand(child(n, 1))
 		unit := " seconds"
 		if secs == "1" {
@@ -283,7 +283,7 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		out = append(out, dc.body(child(n, 0), depth+1)...)
 		return append(out, indent+"end timeout")
 
-	case 'w': // using terms from: [body, application]
+	case nodeUsingTerms: // using terms from: [body, application]
 		out := []string{dc.hdr(indent+"using terms from "+dc.expr(child(n, 1)), child(n, 0))}
 		if app := dc.appOf(child(n, 1)); app != "" {
 			dc.scopes = append(dc.scopes, app)
@@ -292,7 +292,7 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		out = append(out, dc.body(child(n, 0), depth+1)...)
 		return append(out, indent+"end using terms from")
 
-	case 'u': // with transaction: [body, session?]
+	case nodeTransaction: // with transaction: [body, session?]
 		head := "with transaction"
 		if sess := child(n, 1); sess != 0 {
 			head += " " + dc.expr(sess)
@@ -301,7 +301,7 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		out = append(out, dc.body(child(n, 0), depth+1)...)
 		return append(out, indent+"end transaction")
 
-	case 'h': // script object: [name, body]
+	case nodeScript: // script object: [name, body]
 		head := "script"
 		if nm := child0(n); dc.resolvable(nm) {
 			head += " " + dc.name(nm)
@@ -310,7 +310,7 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		out = append(out, dc.body(child(n, 1), depth+1)...)
 		return append(out, indent+"end script")
 
-	case 'P': // considering/ignoring: [body, considered attrs, ignored attrs]
+	case nodeConsider: // considering/ignoring: [body, considered attrs, ignored attrs]
 		var head []string
 		if c := dc.argChain(child(n, 1)); len(c) > 0 {
 			head = append(head, "considering "+andList(c))
@@ -333,44 +333,44 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 		out = append(out, dc.body(child(n, 0), depth+1)...)
 		return append(out, indent+end)
 
-	case 'r': // set: [rhs, lhs]
+	case nodeSet: // set: [rhs, lhs]
 		if len(n.children) < 2 {
 			return line("-- set (incomplete)")
 		}
 		return line("set " + dc.expr(n.children[1]) + " to " + dc.stmtExpr(n.children[0]))
 
-	case 's': // copy: [src, dst]
+	case nodeCopy: // copy: [src, dst]
 		if len(n.children) < 2 {
 			return line("-- copy (incomplete)")
 		}
 		return line("copy " + dc.operand(n.children[0]) + " to " + dc.expr(n.children[1]))
 
-	case 'L': // return
+	case nodeReturn: // return
 		if ch := child(n, 0); ch != 0 {
 			return line("return " + dc.stmtExpr(ch))
 		}
 		return line("return")
 
-	case 'S':
+	case nodeExitRepeat:
 		return line("exit repeat")
 
-	case 'Z':
+	case nodeIf:
 		return dc.ifStmt(n, depth)
 
-	case 'O': // tell: [body, target]
+	case nodeTell: // tell: [body, target]
 		return dc.tellStmt(n, depth)
 
-	case 'Q':
+	case nodeTry:
 		return dc.tryStmt(n, depth)
 
-	case 'T', 'U', 'V', 'W', 'X', 'Y':
+	case nodeRepeat, nodeRepeatTimes, nodeRepeatWhile, nodeRepeatUntil, nodeRepeatIn, nodeRepeatFrom:
 		return dc.repeatStmt(n, depth)
 
-	case 'I':
+	case nodeCall:
 		dc.curCall = id
 		return line(dc.callExpr(n))
 
-	case 'k':
+	case nodeBlock:
 		return dc.block(id, depth)
 
 	default:
@@ -382,7 +382,7 @@ func (dc *decompState) stmt(id nodeID, depth int) []string {
 // `tell x to ¬` or `if c then ¬`.
 func (dc *decompState) stmtBreak(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	return ok && n.typ == 'l' && n.flags&flagContinuation != 0
+	return ok && n.typ == nodeLine && n.flags&flagContinuation != 0
 }
 
 // brokenBody renders the statement after a one-line `tell … to` or `if …
@@ -399,7 +399,7 @@ func (dc *decompState) brokenBody(id nodeID, brk bool) []string {
 // holds an expression that starts after `¬` line breaks.
 func (dc *decompState) isContinuedExpr(n nodeRec) bool {
 	c, ok := dc.nodes[child0(n)]
-	return ok && n.flags&flagContinuation != 0 && c.typ == 'l' && c.flags&flagContinuation != 0 && child(n, 1) <= 0
+	return ok && n.flags&flagContinuation != 0 && c.typ == nodeLine && c.flags&flagContinuation != 0 && child(n, 1) <= 0
 }
 
 // comment returns the formatted source comment carried by 'l' node n.
@@ -436,7 +436,7 @@ func (dc *decompState) comment(n nodeRec) string {
 // one flagged as preceding its statement.
 func (dc *decompState) hdr(header string, bodyID nodeID) string {
 	first := bodyID
-	if n, ok := dc.nodes[bodyID]; ok && n.typ == 'k' {
+	if n, ok := dc.nodes[bodyID]; ok && n.typ == nodeBlock {
 		cell, ok := dc.paramMap[child(n, 0)]
 		if !ok || len(cell) != 2 {
 			return header
@@ -444,7 +444,7 @@ func (dc *decompState) hdr(header string, bodyID nodeID) string {
 		first = cell[0]
 	}
 	n, ok := dc.nodes[first]
-	if !ok || n.typ != 'l' {
+	if !ok || n.typ != nodeLine {
 		return header
 	}
 	c := dc.comment(n)
@@ -489,7 +489,7 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 		if len(body) == 1 {
 			return []string{indent + "if " + dc.stmtExpr(n.children[0]) + then + body[0]}
 		}
-		if bn, ok := dc.nodes[n.children[1]]; ok && bn.typ != 'k' && len(body) > 0 {
+		if bn, ok := dc.nodes[n.children[1]]; ok && bn.typ != nodeBlock && len(body) > 0 {
 			// `if c then repeat …`: a compound statement follows `then`.
 			if brk { // `if c then ¬` then the compound statement one level in
 				return append([]string{indent + "if " + dc.stmtExpr(n.children[0]) + " then ¬"}, dc.stmt(n.children[1], depth+1)...)
@@ -538,28 +538,28 @@ func (dc *decompState) ifStmt(n nodeRec, depth int) []string {
 func (dc *decompState) repeatStmt(n nodeRec, depth int) []string {
 	indent := strings.Repeat("\t", depth)
 	header := "repeat"
-	if n.typ == 'X' || n.typ == 'Y' {
+	if n.typ == nodeRepeatIn || n.typ == nodeRepeatFrom {
 		dc.repeatWith++ // the loop's own line follows the rule too
 		defer func() { dc.repeatWith-- }()
 	}
 	switch n.typ {
-	case 'U':
+	case nodeRepeatTimes:
 		header += " " + dc.stmtExpr(child(n, 1)) + " times"
-	case 'V':
+	case nodeRepeatWhile:
 		header += " while " + dc.stmtExpr(child(n, 1))
-	case 'W':
+	case nodeRepeatUntil:
 		header += " until " + dc.stmtExpr(child(n, 1))
-	case 'X':
+	case nodeRepeatIn:
 		if len(n.children) >= 3 {
 			coll := dc.expr(n.children[2])
-			if c, ok := dc.nodes[n.children[2]]; ok && (c.typ == 'e' || c.typ == '6') {
+			if c, ok := dc.nodes[n.children[2]]; ok && (c.typ == nodeGet || c.typ == nodeWhose) {
 				coll = "(" + coll + ")" // repeat with x in (get …), (every x whose …)
 			} else {
 				coll = dc.loopParens(n.children[2], coll)
 			}
 			header += " with " + dc.name(n.children[1]) + " in " + coll
 		}
-	case 'Y':
+	case nodeRepeatFrom:
 		if len(n.children) >= 4 {
 			header += " with " + dc.name(n.children[1]) + " from " + dc.stmtExpr(n.children[2]) + " to " + dc.stmtExpr(n.children[3])
 			if by := child(n, 4); by != 0 {
@@ -585,7 +585,7 @@ func (dc *decompState) loopParens(id nodeID, s string) string {
 	if !ok || dc.repeatWith == 0 {
 		return s
 	}
-	if n.typ == '6' || n.typ == 'n' && n.flags&(flagPossessive|flagAltSyntax) != 0 && dc.isInterleavedCall(child0(n)) {
+	if n.typ == nodeWhose || n.typ == nodeOf && n.flags&(flagPossessive|flagAltSyntax) != 0 && dc.isInterleavedCall(child0(n)) {
 		return "(" + s + ")" // (x's foo:y), (items of x whose …)
 	}
 	return s
@@ -600,7 +600,7 @@ func (dc *decompState) tellTarget(id nodeID) string {
 	if !ok {
 		return s
 	}
-	if n.typ == '6' || dc.isCommand(id) || dc.isObjCCall(id) || dc.isLabeledCall(id) {
+	if n.typ == nodeWhose || dc.isCommand(id) || dc.isObjCCall(id) || dc.isLabeledCall(id) {
 		return "(" + s + ")"
 	}
 	return s
@@ -610,10 +610,10 @@ func (dc *decompState) tellTarget(id nodeID) string {
 // through a possessive: x's foo:y.
 func (dc *decompState) isObjCCall(id nodeID) bool {
 	n, ok := dc.nodes[id]
-	for steps := 0; ok && n.typ == 'n' && n.flags&flagPossessive != 0 && steps < 64; steps++ {
+	for steps := 0; ok && n.typ == nodeOf && n.flags&flagPossessive != 0 && steps < 64; steps++ {
 		n, ok = dc.nodes[child0(n)]
 	}
-	if !ok || n.typ != 'I' {
+	if !ok || n.typ != nodeCall {
 		return false
 	}
 	_, objc := dc.interleaved(n)

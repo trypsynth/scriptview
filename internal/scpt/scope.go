@@ -113,11 +113,11 @@ func (dc *decompState) resolvable(ref nodeID) bool {
 func (dc *decompState) usesWithoutAdditions() bool {
 	uses, additions := false, false
 	for _, n := range dc.nodes {
-		if n.typ != 'x' {
+		if n.typ != nodeUse {
 			continue
 		}
 		uses = true
-		if t, ok := dc.nodes[child(n, 1)]; ok && t.typ == '2' && dc.osCode[child0(t)] == "osax" {
+		if t, ok := dc.nodes[child(n, 1)]; ok && t.typ == nodeEvery && dc.osCode[child0(t)] == "osax" {
 			additions = true
 		}
 	}
@@ -128,7 +128,7 @@ func (dc *decompState) usesWithoutAdditions() bool {
 func (dc *decompState) usedApps() []string {
 	var apps []string
 	for _, id := range dc.nodeOrder {
-		if n := dc.nodes[id]; n.typ == 'x' {
+		if n := dc.nodes[id]; n.typ == nodeUse {
 			if app := dc.appOf(child(n, 1)); app != "" {
 				apps = append(apps, app)
 			}
@@ -345,21 +345,21 @@ func (dc *decompState) appOf(id nodeID) string {
 		return ""
 	}
 	switch n.typ {
-	case 'm', 'l':
+	case nodeLiteral, nodeLine:
 		return dc.appOf(firstPositive(n))
-	case 'n': // … of application "X"
+	case nodeOf: // … of application "X"
 		return dc.appOf(child(n, 1))
-	case '5': // application id "com.example.App"
+	case nodeKey: // application id "com.example.App"
 		if len(n.children) >= 2 && dc.osCode[n.children[0]] == "capp" {
-			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == 'm' {
+			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == nodeLiteral {
 				if t, ok := dc.wrappedText(child(lit, 0)); ok {
 					return bundleScopes[strings.ToLower(t)]
 				}
 			}
 		}
-	case '4': // application "Name"
+	case nodeIndex: // application "Name"
 		if len(n.children) == 2 && dc.osCode[n.children[0]] == "capp" {
-			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == 'm' {
+			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == nodeLiteral {
 				if t, ok := dc.wrappedText(child(lit, 0)); ok {
 					return strings.TrimSuffix(t, ".app")
 				}
