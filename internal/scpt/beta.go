@@ -133,16 +133,32 @@ var emptyBodies = map[byte][]int{
 	nodeIf: {1, 3}, nodeScript: {1}, nodeHandler: {1},
 }
 
+// betaTranslator holds the objects of a beta file while its passes rewrite them.
+type betaTranslator struct {
+	objs   []*object
+	byRef  map[nodeID]*object
+	next   nodeID
+	minRef nodeID
+}
+
 // translateBeta rewrites the objects of a beta file in place and returns the
 // list with any objects it added.
 func translateBeta(objs []*object) []*object {
-	// The decompiler follows only shared (non-negative) references to nodes
-	// and lists, as later compilers write them, so give every inline one a
-	// fresh positive number. Values stay inline.
-	// Scripts with a kind 18 root, the 8-item form, come from an earlier
-	// build whose symbol table lacks the second index and ID entries: their
-	// true and false are entries 123 and 124, where later beta files keep
-	// those key forms.
+	t := &betaTranslator{objs: objs}
+	t.fixEarlyBuildSymbols()
+	t.numberInlineObjects()
+	stmtLine := t.findStatementLines()
+	t.translateNodes(stmtLine)
+	t.parenthesizeRangeEnds()
+	return t.objs
+}
+
+// fixEarlyBuildSymbols handles scripts with a kind 18 root, the 8-item form.
+// They come from an earlier build whose symbol table lacks the second index
+// and ID entries: their true and false are entries 123 and 124, where later
+// beta files keep those key forms.
+func (t *betaTranslator) fixEarlyBuildSymbols() {
+	objs := t.objs
 	if len(objs) > 0 && objs[0].ref == 0 && objs[0].typ == objValueBlock2 && objs[0].kind == 18 {
 		for _, o := range objs {
 			if o.typ == objSymbol && len(o.data) == 4 {
@@ -152,36 +168,43 @@ func translateBeta(objs []*object) []*object {
 			}
 		}
 	}
+}
 
+// newRef returns a fresh positive reference number.
+func (t *betaTranslator) newRef() nodeID {
+	if t.next < 0x7ffe {
+		t.next++
+	}
+	return t.next
+}
+
+// numberInlineObjects gives every inline node and list a fresh positive
+// number. The decompiler follows only shared (non-negative) references to
+// them, as later compilers write them. Values stay inline.
+func (t *betaTranslator) numberInlineObjects() {
 	maxRef := nodeID(0)
-	for _, o := range objs {
+	for _, o := range t.objs {
 		if o.ref > maxRef {
 			maxRef = o.ref
 		}
 	}
 	renum := map[nodeID]nodeID{}
-	next := maxRef
-	newRef := func() nodeID {
-		if next < 0x7ffe {
-			next++
-		}
-		return next
-	}
-	minRef := nodeID(0)
-	for _, o := range objs {
-		if o.ref < minRef {
-			minRef = o.ref
+	t.next = maxRef
+	t.minRef = nodeID(0)
+	for _, o := range t.objs {
+		if o.ref < t.minRef {
+			t.minRef = o.ref
 		}
 	}
-	for _, o := range objs {
+	for _, o := range t.objs {
 		if o.ref < 0 && (isContainer(o.typ) || o.typ == objString) { // comments too
 			if _, ok := renum[o.ref]; !ok {
-				renum[o.ref] = newRef()
+				renum[o.ref] = t.newRef()
 			}
 		}
 	}
-	byRef := map[nodeID]*object{}
-	for _, o := range objs {
+	t.byRef = map[nodeID]*object{}
+	for _, o := range t.objs {
 		if r, ok := renum[o.ref]; ok {
 			o.ref = r
 		}
@@ -190,55 +213,58 @@ func translateBeta(objs []*object) []*object {
 				o.refs[i] = r
 			}
 		}
-		if _, ok := byRef[o.ref]; !ok {
-			byRef[o.ref] = o
+		if _, ok := t.byRef[o.ref]; !ok {
+			t.byRef[o.ref] = o
 		}
 	}
+}
 
-	add := func(o *object) nodeID {
-		if isContainer(o.typ) {
-			o.ref = newRef()
-		} else if minRef > -0x7ffe {
-			minRef--
-			o.ref = minRef // values stay inline, where the decompiler names them
-		}
-		objs = append(objs, o)
-		byRef[o.ref] = o
-		return o.ref
+// add registers a new object and returns its reference.
+func (t *betaTranslator) add(o *object) nodeID {
+	if isContainer(o.typ) {
+		o.ref = t.newRef()
+	} else if t.minRef > -0x7ffe {
+		t.minRef--
+		o.ref = t.minRef // values stay inline, where the decompiler names them
 	}
-	isNil := func(ref nodeID) bool {
-		o := byRef[ref]
-		return o == nil || (o.typ == objSymbol && len(o.data) == 0) || (o.typ == objList && len(o.refs) == 0)
-	}
-	varNode := func(ref nodeID) nodeID {
-		if o := byRef[ref]; o != nil && o.typ == objUserID {
-			return add(&object{typ: objCmdBlock, kind: nodeVar, refs: []nodeID{ref}})
-		}
-		return ref
-	}
+	t.objs = append(t.objs, o)
+	t.byRef[o.ref] = o
+	return o.ref
+}
 
-	// Statements are the items of blocks, the bodies of compound statements
-	// and the comment lines; everything else under an 's' is an expression.
+func (t *betaTranslator) isNil(ref nodeID) bool {
+	o := t.byRef[ref]
+	return o == nil || (o.typ == objSymbol && len(o.data) == 0) || (o.typ == objList && len(o.refs) == 0)
+}
+
+// varNode wraps a user identifier in a variable node.
+func (t *betaTranslator) varNode(ref nodeID) nodeID {
+	if o := t.byRef[ref]; o != nil && o.typ == objUserID {
+		return t.add(&object{typ: objCmdBlock, kind: nodeVar, refs: []nodeID{ref}})
+	}
+	return ref
+}
+
+// findStatementLines finds the statements. They are the items of blocks, the
+// bodies of compound statements and the comment lines; everything else under
+// an 's' is an expression.
+func (t *betaTranslator) findStatementLines() map[nodeID]bool {
 	stmtLine := map[nodeID]bool{}
-	for _, o := range objs {
-		if o.typ == objCmdBlock && o.kind == 's' && (o.flags <= 5 || isNil(child0refs(o.refs))) {
+	for _, o := range t.objs {
+		if o.typ == objCmdBlock && o.kind == 's' && (o.flags <= 5 || t.isNil(child0refs(o.refs))) {
 			stmtLine[o.ref] = true
 		}
 	}
+	return stmtLine
+}
 
-	for _, o := range objs {
+// translateNodes relabels every node and code object and rewrites the nodes
+// whose layout differs from the 1.0 form.
+func (t *betaTranslator) translateNodes(stmtLine map[nodeID]bool) {
+	for _, o := range t.objs {
 		switch o.typ {
 		case objCodeID:
-			switch o.kind {
-			case osKindConstant:
-				if len(o.data) == 4 { // an enumerator without its type
-					o.data = append([]byte("enum"), o.data...)
-				}
-			case betaKindEvent:
-				o.kind = osKindEvent
-			case betaKindCode:
-				o.kind = osKindCode2
-			}
+			translateBetaCode(o)
 			continue
 		case objUserID:
 			if o.kind == betaKindIdent {
@@ -251,98 +277,143 @@ func translateBeta(objs []*object) []*object {
 		}
 		o.kind = betaNodeKind(o.kind)
 		o.flags = betaFlags(o.kind, o.flags, stmtLine[o.ref])
-		// Empty bodies store a literal nil.
-		for _, i := range emptyBodies[o.kind] {
-			if i < len(o.refs) {
-				if c := byRef[o.refs[i]]; c != nil && c.typ == objCmdBlock && betaNodeKind(c.kind) == nodeLiteral && isNil(child0refs(c.refs)) {
-					o.refs[i] = 0
-				}
-			}
-		}
+		t.clearEmptyBodies(o)
 		switch o.kind {
-		case nodeLiteral: // a precompiled reference: expand it into reference nodes
-			if len(o.refs) == 1 {
-				if kind, refs, ok := specNode(o.refs[0], byRef, add, 0); ok {
-					o.kind, o.refs = kind, refs
-				}
-			}
-		case nodeCall: // a handler call keeps positional arguments in the labeled slot
-			if len(o.refs) == 3 && isNil(o.refs[1]) {
-				if c := byRef[o.refs[2]]; c != nil && c.typ == objList && len(c.refs) > 0 {
-					o.refs[1], o.refs[2] = o.refs[2], 0
-				}
-			}
-		case nodeHandler: // handler: [name, body, direct parameter, positional parameters]
-			if len(o.refs) < 2 {
-				continue
-			}
-			args := nodeID(0)
-			if len(o.refs) > 2 && !isNil(o.refs[2]) {
-				args = varNode(o.refs[2])
-			} else if len(o.refs) > 3 && !isNil(o.refs[3]) {
-				args = o.refs[3]
-			}
-			sig := add(&object{typ: objCmdBlock, kind: nodeCall, refs: []nodeID{o.refs[0], args, 0}})
-			o.refs = []nodeID{sig, o.refs[1]}
-		case nodeTry: // try: [body, error variable, error parameters, handler]
-			if len(o.refs) < 4 {
-				continue
-			}
-			msg, params, handler := o.refs[1], o.refs[2], o.refs[3]
-			if isNil(msg) {
-				msg = 0
-			} else {
-				msg = varNode(msg)
-			}
-			if isNil(params) {
-				params = 0
-			}
-			if h := byRef[handler]; h == nil || h.typ != objCmdBlock || (betaNodeKind(h.kind) == nodeLiteral && isNil(child0refs(h.refs))) {
-				handler = 0 // an empty `on error` clause stores a nil literal
-			}
-			clause := add(&object{typ: objCmdBlock, kind: nodeError, refs: []nodeID{0, msg, params}})
-			o.refs = []nodeID{o.refs[0], clause, handler}
-		case nodeScript: // script object: the name is a string
-			if len(o.refs) > 0 {
-				if s := byRef[o.refs[0]]; s != nil && s.typ == objString && len(s.data) >= 2 {
-					if n := int(binary.BigEndian.Uint16(s.data)); 2+n <= len(s.data) {
-						name := s.data[2 : 2+n]
-						lower := []byte(strings.ToLower(string(name)))
-						data := binary.BigEndian.AppendUint16(nil, uint16(len(lower)))
-						data = append(data, lower...)
-						if string(lower) == string(name) {
-							data = append(data, 0, 0)
-						} else {
-							data = binary.BigEndian.AppendUint16(data, uint16(len(name)))
-							data = append(data, name...)
-						}
-						o.refs[0] = add(&object{typ: objUserID, kind: identTypeMarker, data: data})
-					}
-				}
+		case nodeLiteral:
+			t.expandReference(o)
+		case nodeCall:
+			t.moveCallArguments(o)
+		case nodeHandler:
+			t.translateHandler(o)
+		case nodeTry:
+			t.translateTry(o)
+		case nodeScript:
+			t.translateScriptName(o)
+		}
+	}
+}
+
+// translateBetaCode relabels a code object from its beta kind.
+func translateBetaCode(o *object) {
+	switch o.kind {
+	case osKindConstant:
+		if len(o.data) == 4 { // an enumerator without its type
+			o.data = append([]byte("enum"), o.data...)
+		}
+	case betaKindEvent:
+		o.kind = osKindEvent
+	case betaKindCode:
+		o.kind = osKindCode2
+	}
+}
+
+// clearEmptyBodies replaces the bodies stored as a literal nil with no child.
+func (t *betaTranslator) clearEmptyBodies(o *object) {
+	for _, i := range emptyBodies[o.kind] {
+		if i < len(o.refs) {
+			if c := t.byRef[o.refs[i]]; c != nil && c.typ == objCmdBlock && betaNodeKind(c.kind) == nodeLiteral && t.isNil(child0refs(c.refs)) {
+				o.refs[i] = 0
 			}
 		}
 	}
-	// A reference as one end of a range needs parentheses, which beta files
-	// don't store: text from (end of word 1) to (end of word 2).
-	for _, o := range objs {
+}
+
+// expandReference expands a precompiled reference into reference nodes.
+func (t *betaTranslator) expandReference(o *object) {
+	if len(o.refs) == 1 {
+		if kind, refs, ok := specNode(o.refs[0], t.byRef, t.add, 0); ok {
+			o.kind, o.refs = kind, refs
+		}
+	}
+}
+
+// moveCallArguments moves the positional arguments of a handler call to the labeled slot.
+func (t *betaTranslator) moveCallArguments(o *object) {
+	if len(o.refs) == 3 && t.isNil(o.refs[1]) {
+		if c := t.byRef[o.refs[2]]; c != nil && c.typ == objList && len(c.refs) > 0 {
+			o.refs[1], o.refs[2] = o.refs[2], 0
+		}
+	}
+}
+
+// translateHandler rewrites a handler from [name, body, direct parameter, positional parameters].
+func (t *betaTranslator) translateHandler(o *object) {
+	if len(o.refs) < 2 {
+		return
+	}
+	args := nodeID(0)
+	if len(o.refs) > 2 && !t.isNil(o.refs[2]) {
+		args = t.varNode(o.refs[2])
+	} else if len(o.refs) > 3 && !t.isNil(o.refs[3]) {
+		args = o.refs[3]
+	}
+	sig := t.add(&object{typ: objCmdBlock, kind: nodeCall, refs: []nodeID{o.refs[0], args, 0}})
+	o.refs = []nodeID{sig, o.refs[1]}
+}
+
+// translateTry rewrites a try from [body, error variable, error parameters, handler].
+func (t *betaTranslator) translateTry(o *object) {
+	if len(o.refs) < 4 {
+		return
+	}
+	msg, params, handler := o.refs[1], o.refs[2], o.refs[3]
+	if t.isNil(msg) {
+		msg = 0
+	} else {
+		msg = t.varNode(msg)
+	}
+	if t.isNil(params) {
+		params = 0
+	}
+	if h := t.byRef[handler]; h == nil || h.typ != objCmdBlock || (betaNodeKind(h.kind) == nodeLiteral && t.isNil(child0refs(h.refs))) {
+		handler = 0 // an empty `on error` clause stores a nil literal
+	}
+	clause := t.add(&object{typ: objCmdBlock, kind: nodeError, refs: []nodeID{0, msg, params}})
+	o.refs = []nodeID{o.refs[0], clause, handler}
+}
+
+// translateScriptName turns the name of a script object from a string into an identifier.
+func (t *betaTranslator) translateScriptName(o *object) {
+	if len(o.refs) > 0 {
+		if s := t.byRef[o.refs[0]]; s != nil && s.typ == objString && len(s.data) >= 2 {
+			if n := int(binary.BigEndian.Uint16(s.data)); 2+n <= len(s.data) {
+				name := s.data[2 : 2+n]
+				lower := []byte(strings.ToLower(string(name)))
+				data := binary.BigEndian.AppendUint16(nil, uint16(len(lower)))
+				data = append(data, lower...)
+				if string(lower) == string(name) {
+					data = append(data, 0, 0)
+				} else {
+					data = binary.BigEndian.AppendUint16(data, uint16(len(name)))
+					data = append(data, name...)
+				}
+				o.refs[0] = t.add(&object{typ: objUserID, kind: identTypeMarker, data: data})
+			}
+		}
+	}
+}
+
+// parenthesizeRangeEnds adds the parentheses a reference needs as one end of a
+// range, which beta files don't store: text from (end of word 1) to (end of word 2).
+func (t *betaTranslator) parenthesizeRangeEnds() {
+	for _, o := range t.objs {
 		if o.typ != objCmdBlock || o.kind != nodeRange || len(o.refs) != 3 {
 			continue
 		}
 		for i := 1; i < 3; i++ {
-			c := byRef[o.refs[i]]
+			c := t.byRef[o.refs[i]]
 			if c == nil || c.typ != objCmdBlock {
 				continue
 			}
 			if c.kind == nodeLine && c.flags&flagParens == 0 {
-				if in := byRef[child0refs(c.refs)]; in != nil && in.typ == objCmdBlock && in.kind == nodeOf {
+				if in := t.byRef[child0refs(c.refs)]; in != nil && in.typ == objCmdBlock && in.kind == nodeOf {
 					c.flags |= flagParens
 				}
 			} else if c.kind == nodeOf {
-				o.refs[i] = add(&object{typ: objCmdBlock, kind: nodeLine, flags: flagParens, refs: []nodeID{o.refs[i], 0}})
+				o.refs[i] = t.add(&object{typ: objCmdBlock, kind: nodeLine, flags: flagParens, refs: []nodeID{o.refs[i], 0}})
 			}
 		}
 	}
-	return objs
 }
 
 func child0refs(refs []nodeID) nodeID {
