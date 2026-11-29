@@ -63,6 +63,13 @@ func Tree(f *File) string {
 			fmt.Fprintf(&sb, "%s#%d text %q\n", ind, id, t)
 			return
 		}
+		if w, ok := dc.wraps[id]; ok {
+			fmt.Fprintf(&sb, "%s#%d wrapper %#x\n", ind, id, dc.wrapType[id])
+			for _, ch := range w {
+				walk(ch, depth+1)
+			}
+			return
+		}
 		fmt.Fprintf(&sb, "%s#%d ?\n", ind, id)
 	}
 	for _, id := range dc.nodeOrder {

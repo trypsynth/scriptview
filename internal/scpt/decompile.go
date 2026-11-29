@@ -131,6 +131,8 @@ func decompileWith(dc *decompState) string {
 		lines = dc.block(root[1], 0)
 	} else if len(dc.nodeOrder) > 0 && dc.nodes[dc.nodeOrder[0]].typ == 'k' {
 		lines = dc.block(dc.nodeOrder[0], 0)
+	} else if d, ok := dc.descByID[0]; ok {
+		lines = []string{descLiteral(d)} // the whole script is one value, such as «data scpt…»
 	}
 	if len(lines) == 0 {
 		lines = dc.topLevelStmts(nil)

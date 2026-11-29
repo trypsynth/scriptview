@@ -126,7 +126,14 @@ func ParseWith(data []byte, opts Options) (*File, error) {
 		return b
 	}
 	b := newVersioned()
-	if err := parseRecords(body, b); err != nil {
+	err := parseRecords(body, b)
+	if err != nil && len(body) < len(data)-hdr {
+		// A script whose value is one «data scpt…» blob has no trailer of
+		// its own: the one at the end belongs to the blob.
+		b = newVersioned()
+		err = parseRecords(data[hdr:], b)
+	}
+	if err != nil {
 		// Unknown record layout: fall back to the tolerant byte-wise scanner.
 		b = newVersioned()
 		scanRecords(data[hdr:], b)
