@@ -350,514 +350,616 @@ func (bh *bcHandler) stmts(lo, hi int) ([]nodeID, error) {
 	return out, nil
 }
 
+// bcSim holds the operand stack and finished statements while run simulates
+// a range of instructions.
+type bcSim struct {
+	*bcHandler
+	out   []nodeID
+	stack []stackVal
+	pc    int
+	next  int
+}
+
+func (s *bcSim) push(id nodeID) { s.stack = append(s.stack, stackVal{id: id, count: -1}) }
+
+func (s *bcSim) pop(in instr) (stackVal, error) {
+	if len(s.stack) == 0 {
+		return stackVal{}, errUnsupported{in, "stack underflow"}
+	}
+	v := s.stack[len(s.stack)-1]
+	s.stack = s.stack[:len(s.stack)-1]
+	return v, nil
+}
+
+func (s *bcSim) emit(stmt nodeID) {
+	s.out = append(s.out, s.b.node(nodeLine, stmt))
+}
+
 // run simulates instructions [lo, hi) starting from stack, returning the
 // statements completed and the final stack.
 func (bh *bcHandler) run(lo, hi int, stack []stackVal) ([]nodeID, []stackVal, error) {
-	var out []nodeID
-	b := bh.b
-	push := func(id nodeID) { stack = append(stack, stackVal{id: id, count: -1}) }
-	pop := func(in instr) (stackVal, error) {
-		if len(stack) == 0 {
-			return stackVal{}, errUnsupported{in, "stack underflow"}
-		}
-		v := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		return v, nil
-	}
-	emit := func(stmt nodeID) {
-		out = append(out, b.node(nodeLine, stmt))
-	}
-	pc := bh.index[lo]
-	for pc < len(bh.prog) && bh.prog[pc].off < hi {
-		in := bh.prog[pc]
-		next := pc + 1
-		switch name := in.name; name {
-		case "Push0", "Push1", "Push2", "Push3", "PushMinus1":
-			v := map[string]int{"Push0": 0, "Push1": 1, "Push2": 2, "Push3": 3, "PushMinus1": -1}[name]
-			stack = append(stack, stackVal{id: b.literal(v), count: v})
-		case "PushTrue", "PushFalse":
-			push(b.literal(name == "PushTrue"))
-		case "PushLiteral", "PushLiteralExtended":
-			v := bh.lit(in.args[len(in.args)-1])
-			if blk, ok := v.(*fasBlock); ok && blk.kind == 19 {
-				// The object a whose clause examines: `it`.
-				stack = append(stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
-				break
-			}
-			sv := stackVal{id: b.literal(v), count: -1}
-			if n, ok := v.(int); ok {
-				sv.count = n
-			}
-			stack = append(stack, sv)
-		case "PushGlobal", "PushGlobalExtended":
-			push(b.literal(bh.lit(in.args[len(in.args)-1])))
-		case "PushVariable", "PushVariableExtended":
-			push(b.node(nodeVar, bh.varRef(in.args[len(in.args)-1])))
-		case "PushParentVariable", "PopParentVariable":
-			// Operands: scope level and index into that script object's names.
-			name := bh.parentName(in.args[0], in.args[1])
-			target := b.node(nodeVar, b.nameRef(name))
-			if in.name == "PushParentVariable" {
-				push(target)
-				break
-			}
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
-				emit(b.node(nodeCopy, child0(n), target))
-			} else {
-				emit(b.node(nodeSet, v.id, target))
-			}
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-		case "ObjectAliasQuote":
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			push(b.node(nodeRefTo, v.id))
-		case "MakeComp":
-			r, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			kind := in.args[0]
-			if kind == 11 { // not
-				push(b.node(nodeNot, r.id))
-				break
-			}
-			l, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			ops := []string{"Equal", "NotEqual", "GreaterThan", "GreaterThanOrEqual", "LessThan",
-				"LessThanOrEqual", "StartsWith", "EndsWith", "Contains"}
-			switch {
-			case kind < len(ops):
-				push(b.node(binaryNodeType[ops[kind]], l.id, r.id))
-			case kind == 9:
-				push(b.node(nodeAnd, l.id, r.id))
-			case kind == 10:
-				push(b.node(nodeOr, l.id, r.id))
-			default:
-				return out, stack, errUnsupported{in, fmt.Sprintf("comparison kind %d", kind)}
-			}
-		case "Consider":
-			ignoring, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			considering, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			stmt, resume, err := bh.considerStmt(pc, considering, ignoring)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(stmt)
-			next = resume
-		case "BeginTimeout", "BeginTransaction":
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			endName := map[string]string{"BeginTimeout": "EndTimeout", "BeginTransaction": "EndTransaction"}[name]
-			j, err := bh.matching(pc, name, endName)
-			if err != nil {
-				return out, stack, err
-			}
-			body, err := bh.body(in.off+in.size, bh.prog[j].off)
-			if err != nil {
-				return out, stack, err
-			}
-			if name == "BeginTimeout" {
-				emit(b.node(nodeTimeout, body, v.id))
-			} else {
-				session := b.ref()
-				if !v.undefined {
-					session = v.id
-				}
-				emit(b.node(nodeTransaction, body, session))
-			}
-			next = j + 1
-		case "PushMe":
-			push(b.node(nodeMe))
-		case "PushIt":
-			stack = append(stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
-		case "CopyData": // copy value to reference
-			ref, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(b.node(nodeCopy, v.id, ref.id))
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-		case "DefineActor":
-			// [name, parent] DefineActor script-literal … EndDefineActor
-			if _, err := pop(in); err != nil { // parent
-				return out, stack, err
-			}
-			nameVal, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			var inner []nodeID
-			blk, _ := bh.lit(in.args[0]).(*fasBlock)
-			// The object's code sees this handler's variables one level up.
-			b.scopes = append(b.scopes, bh.h.vars)
-			switch {
-			case blk != nil && blk.kind == 15 && len(blk.items) >= 4:
-				inner, err = b.scriptItems(blk.items[3], false, blk.items[2])
-			case blk != nil && (blk.kind == 16 || blk.kind == 17):
-				// An init handler builds the object: property assignments and
-				// DefineProcedure for its handlers.
-				inner, err = b.scriptInit(blk)
-			default:
-				err = errUnsupported{in, "script object literal"}
-			}
-			b.scopes = b.scopes[:len(b.scopes)-1]
-			if err != nil {
-				return out, stack, err
-			}
-			name := bh.keyOf(nameVal.id)
-			if n := b.out.nodes[nameVal.id]; nameVal.undefined || n.typ == nodeLiteral && b.out.osCode[child0(n)] == "msng" {
-				name = b.ref() // an anonymous script object
-			}
-			obj := b.node(nodeScript, name, b.node(nodeBlock, b.cons(inner)))
-			stack = append(stack, stackVal{id: obj, scriptDef: true, count: -1})
-		case "EndDefineActor":
-		case "DefineProperty": // property <var> : value (the unnamed var is parent)
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			// The operand is a literal naming the property, usually parent.
-			key := b.termRef(fasCode{kind: osKindCode, code: "pare"})
-			if lit := bh.lit(in.args[0]); lit != nil {
-				key = b.keyRef(lit)
-			}
-			emit(b.node(nodeProperty, key, v.id))
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-		case "DefineProcedure":
-			blk, ok := bh.lit(in.args[0]).(*fasBlock)
-			h, ok2 := b.src.handlerFrom(blk)
-			if !ok || !ok2 {
-				return out, stack, errUnsupported{in, "handler literal"}
-			}
-			b.scopes = append(b.scopes, bh.h.vars) // one level up from the new handler
-			def, err := b.handlerDef(h, blk)
-			b.scopes = b.scopes[:len(b.scopes)-1]
-			if err != nil {
-				return out, stack, err
-			}
-			out = append(out, def, b.node(nodeLine))
-		case "PushNext":
-			stack = append(stack, stackVal{next: true, count: -1})
-		case "Continue", "PositionalContinue":
-			// [target, args…, count, PushNext, PushIt] → continue handler(…);
-			// a direct parameter takes PushIt's place.
-			var direct *stackVal
-			if n := len(stack); n >= 2 && stack[n-2].next && !stack[n-1].it && !stack[n-1].next {
-				direct = &stack[n-1]
-				stack = stack[:n-1]
-			}
-			for len(stack) > 0 && (stack[len(stack)-1].it || stack[len(stack)-1].next) {
-				stack = stack[:len(stack)-1]
-			}
-			var call nodeID
-			var err error
-			fake := instr{off: in.off, name: map[string]string{"Continue": "MessageSend", "PositionalContinue": "PositionalMessageSend"}[name], args: in.args}
-			stack = append(slices.Clip(stack), stack...)[:len(stack)]
-			if name == "Continue" {
-				call, err = bh.messageSend(fake, &stack)
-			} else {
-				call, err = bh.positionalCall(fake, &stack)
-			}
-			if err != nil {
-				return out, stack, err
-			}
-			if cn := b.out.nodes[call]; cn.typ == nodeCall && len(cn.children) > 1 {
-				if d := b.out.nodes[cn.children[1]]; direct != nil {
-					cn.children[1] = direct.id
-					b.out.nodes[call] = cn
-				} else if d.typ == nodeMe {
-					cn.children[1] = b.ref() // the implicit `me` target
-					b.out.nodes[call] = cn
-				}
-			}
-			if cn := b.out.nodes[call]; cn.typ == nodeOf {
-				call = child0(cn) // drop `of me`
-			}
-			push(b.node(nodeContinue, call))
-		case "GetResult":
-			// The value of the last statement (`result`), mostly consumed by
-			// the implicit return at the end of a handler.
-			stack = append(stack, stackVal{id: b.node(nodeVar, b.nameRef("result")), undefined: true, count: -1})
-		case "PushUndefined":
-			stack = append(stack, stackVal{undefined: true, count: -1})
-		case "PushEmpty":
-			push(b.node(nodeList, b.ref()))
-		case "GetData":
-			// Evaluating a reference: transparent in source, unless the value
-			// then serves as a container (an explicit `get`).
-			if n := len(stack); n > 0 {
-				if stack[n-1].gotten {
-					// Evaluated twice: set x to get properties.
-					stack[n-1].id = b.node(nodeGet, stack[n-1].id)
-				}
-				stack[n-1].gotten = true
-			}
-		case "Equal", "NotEqual", "GreaterThan", "GreaterThanOrEqual", "LessThan", "LessThanOrEqual",
-			"StartsWith", "EndsWith", "Contains", "Add", "Subtract", "Multiply", "Divide", "Quotient",
-			"Remainder", "Power", "Concatenate", "Coerce":
-			r, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			l, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			// Operators evaluate references themselves, so a GetData on an
-			// operand is an explicit get: x div (get y's mask).
-			push(b.node(binaryNodeType[name], b.stmtValue(l), b.stmtValue(r)))
-		case "Not", "Negate":
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			typ := byte(nodeNot)
-			if name == "Negate" {
-				typ = nodeNegate
-			}
-			push(b.node(typ, v.id))
-		case "And", "Or":
-			left, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			end := in.jumpTarget(in.args[0])
-			right, err := bh.expr(in.off+in.size, end)
-			if err != nil {
-				return out, stack, err
-			}
-			typ := byte(nodeAnd)
-			if name == "Or" {
-				typ = nodeOr
-			}
-			push(b.node(typ, left.id, stripBoolCoerce(b, right)))
-			next = bh.index[end]
-		case "MakeVector", "MakeList":
-			n, err := pop(in)
-			if err != nil || n.count < 0 || n.count > len(stack) {
-				return out, stack, errUnsupported{in, "list size"}
-			}
-			items := make([]nodeID, n.count)
-			for i := n.count - 1; i >= 0; i-- {
-				v, _ := pop(in)
-				items[i] = v.id
-			}
-			if parts, container, ok := b.sharedContainer(items); ok {
-				// {name, artist} of current track: one container, kept on
-				// the stack with Dup and GCSwap.
-				kind := byte(nodeList)
-				if name == "MakeList" && !b.src.legacy {
-					kind = nodeLinkedList // [name, artist] of current track
-				}
-				push(b.node(nodeOf, b.node(kind, b.cons(parts)), container))
-				break
-			}
-			if name == "MakeList" && !b.src.legacy { // AppleScript 1.0 made every list this way
-				push(b.node(nodeLinkedList, b.cons(items))) // written with brackets: ["a"]
-				break
-			}
-			push(b.node(nodeList, b.cons(items)))
-		case "MakeRecord":
-			n, err := pop(in)
-			if err != nil || n.count < 0 || n.count > len(stack) || n.count%2 != 0 {
-				return out, stack, errUnsupported{in, "record size"}
-			}
-			keys := make([]nodeID, n.count/2)
-			values := make([]nodeID, n.count/2)
-			for i := n.count/2 - 1; i >= 0; i-- {
-				v, _ := pop(in)
-				k, _ := pop(in)
-				values[i] = v.id
-				keys[i] = bh.keyOf(k.id)
-			}
-			push(b.node(nodeRecord, b.cells(keys, values)))
-		case "MakeObjectAlias":
-			ref, err := bh.objectAlias(in, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			push(ref)
-		case "PopGlobal", "PopGlobalExtended", "PopVariable", "PopVariableExtended":
-			// Stores the top of the stack without popping it.
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-			var target nodeID
-			if strings.HasPrefix(name, "PopGlobal") {
-				target = b.literal(bh.lit(in.args[len(in.args)-1]))
-			} else {
-				target = b.node(nodeVar, bh.varRef(in.args[len(in.args)-1]))
-			}
-			if v.scriptDef {
-				emit(v.id) // script name … end script
-			} else if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
-				emit(b.node(nodeCopy, child0(n), target))
-				// Old compilers write Clone Dup Pop: the copy's value stays
-				// as the result, and is the same statement.
-				for i := range stack {
-					if stack[i].id == v.id {
-						stack[i].assigned = true
-					}
-				}
-			} else {
-				emit(b.node(nodeSet, v.id, target))
-			}
-		case "MatchLiteral":
-			// A literal in a destructuring pattern: set {a, 5} to x.
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-			emit(b.node(nodeSet, v.id, b.literal(bh.lit(in.args[0]))))
-		case "Clone":
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			push(b.node(nodeCopy, v.id)) // completed by the Pop that follows
-		case "SetData":
-			ref, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			v, err := pop(in)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(b.node(nodeSet, v.id, ref.id))
-			stack = append(stack, stackVal{id: v.id, assigned: true, count: -1})
-		case "StoreResult":
-			if len(stack) > 0 {
-				v, _ := pop(in)
-				if !v.undefined && !v.assigned {
-					emit(b.stmtValue(v))
-				}
-			}
-		case "Pop":
-			if len(stack) > 0 {
-				if pc > 0 && strings.HasPrefix(bh.prog[pc-1].name, "PushLiteral") {
-					if _, app := bh.lit(bh.prog[pc-1].args[len(bh.prog[pc-1].args)-1]).(fasApp); app {
-						// using terms from application …: the compiler only
-						// loads the terms. The block runs to the end of this one.
-						emit(b.node(nodeUsingTerms, 0, stack[len(stack)-1].id))
-					}
-				}
-				stack = stack[:len(stack)-1]
-			}
-		case "GCSwap":
-			if n := len(stack); n >= 2 {
-				stack[n-1], stack[n-2] = stack[n-2], stack[n-1]
-			} else {
-				return out, stack, errUnsupported{in, "swap on short stack"}
-			}
-		case "Dup":
-			if len(stack) == 0 {
-				return out, stack, errUnsupported{in, "dup on empty stack"}
-			}
-			stack[len(stack)-1].gotten = false // evaluated once for a destructuring set
-			stack = append(stack, stack[len(stack)-1])
-		case "Return":
-			if in.off+in.size == len(bh.h.code) {
-				// The implicit return that ends every handler. A pending
-				// value (a tail call such as `continue beep`) is a statement.
-				for _, v := range stack {
-					if !v.undefined && !v.assigned && !v.it && !v.next {
-						emit(b.stmtValue(v))
-					}
-				}
-				stack = nil
-				break
-			}
-			if len(stack) > 0 {
-				v, _ := pop(in)
-				emit(b.node(nodeReturn, v.id))
-			} else {
-				emit(b.node(nodeReturn))
-			}
-		case "PositionalMessageSend":
-			call, err := bh.positionalCall(in, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			push(call)
-		case "MessageSend":
-			call, err := bh.messageSend(in, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			push(call)
-		case "Error":
-			v, err := bh.errorCommand(in, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(v)
-		case "Exit":
-			emit(b.node(nodeExitRepeat))
-		case "TestIf":
-			stmt, resume, err := bh.ifStmt(pc, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(stmt)
-			next = resume
-		case "Tell":
-			stmt, resume, isExpr, err := bh.tellStmt(pc, &stack)
-			if err != nil {
-				return out, stack, err
-			}
-			if isExpr {
-				push(stmt) // (tell x to expr) used as a value
-			} else {
-				emit(stmt)
-			}
-			next = resume
-		case "LinkRepeat":
-			stmt, resume, err := bh.repeatStmt(pc)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(stmt)
-			next = resume
-		case "ErrorHandler":
-			stmt, resume, err := bh.tryStmt(pc)
-			if err != nil {
-				return out, stack, err
-			}
-			emit(stmt)
-			next = resume
+	s := &bcSim{bcHandler: bh, stack: stack, pc: bh.index[lo]}
+	for s.pc < len(bh.prog) && bh.prog[s.pc].off < hi {
+		in := bh.prog[s.pc]
+		s.next = s.pc + 1
+		var err error
+		switch in.name {
+		case "Push0", "Push1", "Push2", "Push3", "PushMinus1", "PushTrue", "PushFalse",
+			"PushLiteral", "PushLiteralExtended", "PushGlobal", "PushGlobalExtended",
+			"PushMe", "PushIt", "PushNext", "GetResult", "PushUndefined", "PushEmpty":
+			err = s.simPush(in)
+		case "PushVariable", "PushVariableExtended", "PushParentVariable", "PopParentVariable",
+			"PopGlobal", "PopGlobalExtended", "PopVariable", "PopVariableExtended", "MatchLiteral":
+			err = s.simVariable(in)
+		case "MakeComp", "Equal", "NotEqual", "GreaterThan", "GreaterThanOrEqual", "LessThan",
+			"LessThanOrEqual", "StartsWith", "EndsWith", "Contains", "Add", "Subtract", "Multiply",
+			"Divide", "Quotient", "Remainder", "Power", "Concatenate", "Coerce", "Not", "Negate",
+			"And", "Or":
+			err = s.simOperator(in)
+		case "ObjectAliasQuote", "MakeVector", "MakeList", "MakeRecord", "MakeObjectAlias",
+			"GetData", "CopyData", "SetData", "Clone":
+			err = s.simReference(in)
+		case "DefineActor", "EndDefineActor", "DefineProperty", "DefineProcedure":
+			err = s.simScriptObject(in)
+		case "PositionalMessageSend", "MessageSend", "Continue", "PositionalContinue", "Error":
+			err = s.simCall(in)
+		case "StoreResult", "Pop", "GCSwap", "Dup", "Return":
+			err = s.simStack(in)
+		case "Consider", "BeginTimeout", "BeginTransaction", "Exit", "TestIf", "Tell",
+			"LinkRepeat", "ErrorHandler":
+			err = s.simControl(in)
 		case "Jump":
 			// Structural jumps are consumed by the constructs above.
-			return out, stack, errUnsupported{in, "stray jump"}
+			err = errUnsupported{in, "stray jump"}
 		default:
-			return out, stack, errUnsupported{in, "not implemented"}
+			err = errUnsupported{in, "not implemented"}
 		}
-		pc = next
+		if err != nil {
+			return s.out, s.stack, err
+		}
+		s.pc = s.next
 	}
-	return out, stack, nil
+	return s.out, s.stack, nil
+}
+
+// simPush simulates the instructions that push a constant or implicit value.
+func (s *bcSim) simPush(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "Push0", "Push1", "Push2", "Push3", "PushMinus1":
+		v := map[string]int{"Push0": 0, "Push1": 1, "Push2": 2, "Push3": 3, "PushMinus1": -1}[name]
+		s.stack = append(s.stack, stackVal{id: b.literal(v), count: v})
+	case "PushTrue", "PushFalse":
+		s.push(b.literal(name == "PushTrue"))
+	case "PushLiteral", "PushLiteralExtended":
+		v := bh.lit(in.args[len(in.args)-1])
+		if blk, ok := v.(*fasBlock); ok && blk.kind == 19 {
+			// The object a whose clause examines: `it`.
+			s.stack = append(s.stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
+			break
+		}
+		sv := stackVal{id: b.literal(v), count: -1}
+		if n, ok := v.(int); ok {
+			sv.count = n
+		}
+		s.stack = append(s.stack, sv)
+	case "PushGlobal", "PushGlobalExtended":
+		s.push(b.literal(bh.lit(in.args[len(in.args)-1])))
+	case "PushMe":
+		s.push(b.node(nodeMe))
+	case "PushIt":
+		s.stack = append(s.stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
+	case "PushNext":
+		s.stack = append(s.stack, stackVal{next: true, count: -1})
+	case "GetResult":
+		// The value of the last statement (`result`), mostly consumed by
+		// the implicit return at the end of a handler.
+		s.stack = append(s.stack, stackVal{id: b.node(nodeVar, b.nameRef("result")), undefined: true, count: -1})
+	case "PushUndefined":
+		s.stack = append(s.stack, stackVal{undefined: true, count: -1})
+	case "PushEmpty":
+		s.push(b.node(nodeList, b.ref()))
+	}
+	return nil
+}
+
+// simVariable simulates reading and storing variables.
+func (s *bcSim) simVariable(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "PushVariable", "PushVariableExtended":
+		s.push(b.node(nodeVar, bh.varRef(in.args[len(in.args)-1])))
+	case "PushParentVariable", "PopParentVariable":
+		// Operands: scope level and index into that script object's names.
+		name := bh.parentName(in.args[0], in.args[1])
+		target := b.node(nodeVar, b.nameRef(name))
+		if in.name == "PushParentVariable" {
+			s.push(target)
+			break
+		}
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
+			s.emit(b.node(nodeCopy, child0(n), target))
+		} else {
+			s.emit(b.node(nodeSet, v.id, target))
+		}
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+	case "PopGlobal", "PopGlobalExtended", "PopVariable", "PopVariableExtended":
+		// Stores the top of the stack without popping it.
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+		var target nodeID
+		if strings.HasPrefix(name, "PopGlobal") {
+			target = b.literal(bh.lit(in.args[len(in.args)-1]))
+		} else {
+			target = b.node(nodeVar, bh.varRef(in.args[len(in.args)-1]))
+		}
+		if v.scriptDef {
+			s.emit(v.id) // script name … end script
+		} else if n, ok := b.out.nodes[v.id]; ok && n.typ == nodeCopy { // copy x to …
+			s.emit(b.node(nodeCopy, child0(n), target))
+			// Old compilers write Clone Dup Pop: the copy's value stays
+			// as the result, and is the same statement.
+			for i := range s.stack {
+				if s.stack[i].id == v.id {
+					s.stack[i].assigned = true
+				}
+			}
+		} else {
+			s.emit(b.node(nodeSet, v.id, target))
+		}
+	case "MatchLiteral":
+		// A literal in a destructuring pattern: set {a, 5} to x.
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+		s.emit(b.node(nodeSet, v.id, b.literal(bh.lit(in.args[0]))))
+	}
+	return nil
+}
+
+// simOperator simulates comparisons, arithmetic and boolean operators.
+func (s *bcSim) simOperator(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "MakeComp":
+		r, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		kind := in.args[0]
+		if kind == 11 { // not
+			s.push(b.node(nodeNot, r.id))
+			break
+		}
+		l, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		ops := []string{"Equal", "NotEqual", "GreaterThan", "GreaterThanOrEqual", "LessThan",
+			"LessThanOrEqual", "StartsWith", "EndsWith", "Contains"}
+		switch {
+		case kind < len(ops):
+			s.push(b.node(binaryNodeType[ops[kind]], l.id, r.id))
+		case kind == 9:
+			s.push(b.node(nodeAnd, l.id, r.id))
+		case kind == 10:
+			s.push(b.node(nodeOr, l.id, r.id))
+		default:
+			return errUnsupported{in, fmt.Sprintf("comparison kind %d", kind)}
+		}
+	case "Not", "Negate":
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		typ := byte(nodeNot)
+		if name == "Negate" {
+			typ = nodeNegate
+		}
+		s.push(b.node(typ, v.id))
+	case "And", "Or":
+		left, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		end := in.jumpTarget(in.args[0])
+		right, err := bh.expr(in.off+in.size, end)
+		if err != nil {
+			return err
+		}
+		typ := byte(nodeAnd)
+		if name == "Or" {
+			typ = nodeOr
+		}
+		s.push(b.node(typ, left.id, stripBoolCoerce(b, right)))
+		s.next = bh.index[end]
+	default:
+		r, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		l, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		// Operators evaluate references themselves, so a GetData on an
+		// operand is an explicit get: x div (get y's mask).
+		s.push(b.node(binaryNodeType[name], b.stmtValue(l), b.stmtValue(r)))
+	}
+	return nil
+}
+
+// simReference simulates object references, lists, records and assignments
+// through references.
+func (s *bcSim) simReference(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "ObjectAliasQuote":
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.push(b.node(nodeRefTo, v.id))
+	case "CopyData": // copy value to reference
+		ref, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.emit(b.node(nodeCopy, v.id, ref.id))
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+	case "GetData":
+		// Evaluating a reference: transparent in source, unless the value
+		// then serves as a container (an explicit `get`).
+		if n := len(s.stack); n > 0 {
+			if s.stack[n-1].gotten {
+				// Evaluated twice: set x to get properties.
+				s.stack[n-1].id = b.node(nodeGet, s.stack[n-1].id)
+			}
+			s.stack[n-1].gotten = true
+		}
+	case "MakeVector", "MakeList":
+		n, err := s.pop(in)
+		if err != nil || n.count < 0 || n.count > len(s.stack) {
+			return errUnsupported{in, "list size"}
+		}
+		items := make([]nodeID, n.count)
+		for i := n.count - 1; i >= 0; i-- {
+			v, _ := s.pop(in)
+			items[i] = v.id
+		}
+		if parts, container, ok := b.sharedContainer(items); ok {
+			// {name, artist} of current track: one container, kept on
+			// the stack with Dup and GCSwap.
+			kind := byte(nodeList)
+			if name == "MakeList" && !b.src.legacy {
+				kind = nodeLinkedList // [name, artist] of current track
+			}
+			s.push(b.node(nodeOf, b.node(kind, b.cons(parts)), container))
+			break
+		}
+		if name == "MakeList" && !b.src.legacy { // AppleScript 1.0 made every list this way
+			s.push(b.node(nodeLinkedList, b.cons(items))) // written with brackets: ["a"]
+			break
+		}
+		s.push(b.node(nodeList, b.cons(items)))
+	case "MakeRecord":
+		n, err := s.pop(in)
+		if err != nil || n.count < 0 || n.count > len(s.stack) || n.count%2 != 0 {
+			return errUnsupported{in, "record size"}
+		}
+		keys := make([]nodeID, n.count/2)
+		values := make([]nodeID, n.count/2)
+		for i := n.count/2 - 1; i >= 0; i-- {
+			v, _ := s.pop(in)
+			k, _ := s.pop(in)
+			values[i] = v.id
+			keys[i] = bh.keyOf(k.id)
+		}
+		s.push(b.node(nodeRecord, b.cells(keys, values)))
+	case "MakeObjectAlias":
+		ref, err := bh.objectAlias(in, &s.stack)
+		if err != nil {
+			return err
+		}
+		s.push(ref)
+	case "Clone":
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.push(b.node(nodeCopy, v.id)) // completed by the Pop that follows
+	case "SetData":
+		ref, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		s.emit(b.node(nodeSet, v.id, ref.id))
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+	}
+	return nil
+}
+
+// simScriptObject simulates script object and handler definitions.
+func (s *bcSim) simScriptObject(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch in.name {
+	case "DefineActor":
+		// [name, parent] DefineActor script-literal … EndDefineActor
+		if _, err := s.pop(in); err != nil { // parent
+			return err
+		}
+		nameVal, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		var inner []nodeID
+		blk, _ := bh.lit(in.args[0]).(*fasBlock)
+		// The object's code sees this handler's variables one level up.
+		b.scopes = append(b.scopes, bh.h.vars)
+		switch {
+		case blk != nil && blk.kind == 15 && len(blk.items) >= 4:
+			inner, err = b.scriptItems(blk.items[3], false, blk.items[2])
+		case blk != nil && (blk.kind == 16 || blk.kind == 17):
+			// An init handler builds the object: property assignments and
+			// DefineProcedure for its handlers.
+			inner, err = b.scriptInit(blk)
+		default:
+			err = errUnsupported{in, "script object literal"}
+		}
+		b.scopes = b.scopes[:len(b.scopes)-1]
+		if err != nil {
+			return err
+		}
+		name := bh.keyOf(nameVal.id)
+		if n := b.out.nodes[nameVal.id]; nameVal.undefined || n.typ == nodeLiteral && b.out.osCode[child0(n)] == "msng" {
+			name = b.ref() // an anonymous script object
+		}
+		obj := b.node(nodeScript, name, b.node(nodeBlock, b.cons(inner)))
+		s.stack = append(s.stack, stackVal{id: obj, scriptDef: true, count: -1})
+	case "DefineProperty": // property <var> : value (the unnamed var is parent)
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		// The operand is a literal naming the property, usually parent.
+		key := b.termRef(fasCode{kind: osKindCode, code: "pare"})
+		if lit := bh.lit(in.args[0]); lit != nil {
+			key = b.keyRef(lit)
+		}
+		s.emit(b.node(nodeProperty, key, v.id))
+		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+	case "DefineProcedure":
+		blk, ok := bh.lit(in.args[0]).(*fasBlock)
+		h, ok2 := b.src.handlerFrom(blk)
+		if !ok || !ok2 {
+			return errUnsupported{in, "handler literal"}
+		}
+		b.scopes = append(b.scopes, bh.h.vars) // one level up from the new handler
+		def, err := b.handlerDef(h, blk)
+		b.scopes = b.scopes[:len(b.scopes)-1]
+		if err != nil {
+			return err
+		}
+		s.out = append(s.out, def, b.node(nodeLine))
+	}
+	return nil
+}
+
+// simCall simulates message sends, continue and error commands.
+func (s *bcSim) simCall(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "Continue", "PositionalContinue":
+		// [target, args…, count, PushNext, PushIt] → continue handler(…);
+		// a direct parameter takes PushIt's place.
+		var direct *stackVal
+		if n := len(s.stack); n >= 2 && s.stack[n-2].next && !s.stack[n-1].it && !s.stack[n-1].next {
+			direct = &s.stack[n-1]
+			s.stack = s.stack[:n-1]
+		}
+		for len(s.stack) > 0 && (s.stack[len(s.stack)-1].it || s.stack[len(s.stack)-1].next) {
+			s.stack = s.stack[:len(s.stack)-1]
+		}
+		var call nodeID
+		var err error
+		fake := instr{off: in.off, name: map[string]string{"Continue": "MessageSend", "PositionalContinue": "PositionalMessageSend"}[name], args: in.args}
+		s.stack = append(slices.Clip(s.stack), s.stack...)[:len(s.stack)]
+		if name == "Continue" {
+			call, err = bh.messageSend(fake, &s.stack)
+		} else {
+			call, err = bh.positionalCall(fake, &s.stack)
+		}
+		if err != nil {
+			return err
+		}
+		if cn := b.out.nodes[call]; cn.typ == nodeCall && len(cn.children) > 1 {
+			if d := b.out.nodes[cn.children[1]]; direct != nil {
+				cn.children[1] = direct.id
+				b.out.nodes[call] = cn
+			} else if d.typ == nodeMe {
+				cn.children[1] = b.ref() // the implicit `me` target
+				b.out.nodes[call] = cn
+			}
+		}
+		if cn := b.out.nodes[call]; cn.typ == nodeOf {
+			call = child0(cn) // drop `of me`
+		}
+		s.push(b.node(nodeContinue, call))
+	case "PositionalMessageSend":
+		call, err := bh.positionalCall(in, &s.stack)
+		if err != nil {
+			return err
+		}
+		s.push(call)
+	case "MessageSend":
+		call, err := bh.messageSend(in, &s.stack)
+		if err != nil {
+			return err
+		}
+		s.push(call)
+	case "Error":
+		v, err := bh.errorCommand(in, &s.stack)
+		if err != nil {
+			return err
+		}
+		s.emit(v)
+	}
+	return nil
+}
+
+// simStack simulates stack housekeeping and returns.
+func (s *bcSim) simStack(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch in.name {
+	case "StoreResult":
+		if len(s.stack) > 0 {
+			v, _ := s.pop(in)
+			if !v.undefined && !v.assigned {
+				s.emit(b.stmtValue(v))
+			}
+		}
+	case "Pop":
+		if len(s.stack) > 0 {
+			if s.pc > 0 && strings.HasPrefix(bh.prog[s.pc-1].name, "PushLiteral") {
+				if _, app := bh.lit(bh.prog[s.pc-1].args[len(bh.prog[s.pc-1].args)-1]).(fasApp); app {
+					// using terms from application …: the compiler only
+					// loads the terms. The block runs to the end of this one.
+					s.emit(b.node(nodeUsingTerms, 0, s.stack[len(s.stack)-1].id))
+				}
+			}
+			s.stack = s.stack[:len(s.stack)-1]
+		}
+	case "GCSwap":
+		if n := len(s.stack); n >= 2 {
+			s.stack[n-1], s.stack[n-2] = s.stack[n-2], s.stack[n-1]
+		} else {
+			return errUnsupported{in, "swap on short stack"}
+		}
+	case "Dup":
+		if len(s.stack) == 0 {
+			return errUnsupported{in, "dup on empty stack"}
+		}
+		s.stack[len(s.stack)-1].gotten = false // evaluated once for a destructuring set
+		s.stack = append(s.stack, s.stack[len(s.stack)-1])
+	case "Return":
+		if in.off+in.size == len(bh.h.code) {
+			// The implicit return that ends every handler. A pending
+			// value (a tail call such as `continue beep`) is a statement.
+			for _, v := range s.stack {
+				if !v.undefined && !v.assigned && !v.it && !v.next {
+					s.emit(b.stmtValue(v))
+				}
+			}
+			s.stack = nil
+			break
+		}
+		if len(s.stack) > 0 {
+			v, _ := s.pop(in)
+			s.emit(b.node(nodeReturn, v.id))
+		} else {
+			s.emit(b.node(nodeReturn))
+		}
+	}
+	return nil
+}
+
+// simControl simulates the instructions that open a block or control flow
+// construct, and resumes after it.
+func (s *bcSim) simControl(in instr) error {
+	b, bh := s.b, s.bcHandler
+	switch name := in.name; name {
+	case "Consider":
+		ignoring, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		considering, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		stmt, resume, err := bh.considerStmt(s.pc, considering, ignoring)
+		if err != nil {
+			return err
+		}
+		s.emit(stmt)
+		s.next = resume
+	case "BeginTimeout", "BeginTransaction":
+		v, err := s.pop(in)
+		if err != nil {
+			return err
+		}
+		endName := map[string]string{"BeginTimeout": "EndTimeout", "BeginTransaction": "EndTransaction"}[name]
+		j, err := bh.matching(s.pc, name, endName)
+		if err != nil {
+			return err
+		}
+		body, err := bh.body(in.off+in.size, bh.prog[j].off)
+		if err != nil {
+			return err
+		}
+		if name == "BeginTimeout" {
+			s.emit(b.node(nodeTimeout, body, v.id))
+		} else {
+			session := b.ref()
+			if !v.undefined {
+				session = v.id
+			}
+			s.emit(b.node(nodeTransaction, body, session))
+		}
+		s.next = j + 1
+	case "Exit":
+		s.emit(b.node(nodeExitRepeat))
+	case "TestIf":
+		stmt, resume, err := bh.ifStmt(s.pc, &s.stack)
+		if err != nil {
+			return err
+		}
+		s.emit(stmt)
+		s.next = resume
+	case "Tell":
+		stmt, resume, isExpr, err := bh.tellStmt(s.pc, &s.stack)
+		if err != nil {
+			return err
+		}
+		if isExpr {
+			s.push(stmt) // (tell x to expr) used as a value
+		} else {
+			s.emit(stmt)
+		}
+		s.next = resume
+	case "LinkRepeat":
+		stmt, resume, err := bh.repeatStmt(s.pc)
+		if err != nil {
+			return err
+		}
+		s.emit(stmt)
+		s.next = resume
+	case "ErrorHandler":
+		stmt, resume, err := bh.tryStmt(s.pc)
+		if err != nil {
+			return err
+		}
+		s.emit(stmt)
+		s.next = resume
+	}
+	return nil
 }
 
 // expr decompiles [lo, hi) as a single expression.
