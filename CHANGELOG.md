@@ -2,17 +2,32 @@
 
 ## Unreleased
 
-- scriptview takes folders: it finds every script and stack inside and prints each one after a line with its path. It also takes several files and folders at once.
-- scriptview reads classic Mac disk images: HFS and HFS+ volumes, bare or with a partition map, as on CDs and hard disks, Disk Copy 4.2 and 6 images, `.dmg` images, and any of these in MacBinary files. It finds every script and stack on them, with their resource forks.
-- `-o` writes each result to a file in a folder, in the same layout as the input.
-- Added SuperCard projects and standalones, from SuperCard 1.0 to 4.5. scriptview prints every script in a project, labeled with its object and indented, including protected scripts, and `scriptview text` prints the text of its fields. Folders and disk images include projects, and `-o` writes a project's scripts to a `.supertalk` file.
-- `-e` decodes a classic file's text in an encoding that you name, such as `-e korean`, when scriptview's guess is wrong. `scriptview encodings` lists the names.
-- Fixed large run-only scripts, whose rebuilt syntax tree has more than about 32,000 parts. They printed garbled code, or ran for hours. Of about 50,000 classic scripts, 133 now print correctly, each in about a tenth of a second.
-- Damaged stacks print what's left of them: scriptview reads on past a damaged block, and past a block with a flag in its size. 61 of about 39,000 stacks print more of their scripts and cards.
-- Output matches `osadecompile` on 12,117 of 12,143 scripts from GitHub, up from 12,106. Fixed parentheses around Objective-C calls in conditions, `repeat with` lines, direct parameters and `its (…)` inside `repeat with` loops; handler names that start with `_`, such as `to _notify:x`; calls after two `¬` breaks, which print as `foo_(x)`; a comment after `end foo:`; `f to true`, which prints as `f with to`; raw `with` and `without` labels that have a name, such as `with number`; `given` labels that Standard Additions names, such as `path:`; and raw events with no parameters as parameter values.
-- Fixed a second `¬` that printed as two after a one-line `tell … to` or `if … then`.
-- Fixed old scripts that store a bare `version` as `version of current application`, untyped constants such as `«constant ****OGX:»`, and scripts whose whole value is one `«data scpt…»` blob, which printed nothing.
-- `scriptview tree` shows wrapper records, such as precompiled references, instead of `?`.
+### Added
+
+- You can give scriptview a folder. It finds every script and stack in the folder, at any depth, and prints each one after a line with its path.
+- You can give scriptview more than one file or folder at a time.
+- scriptview reads classic Mac disk images. It reads HFS and HFS+ volumes, with or without a partition map, as on CDs and hard disks. It also reads Disk Copy 4.2 and 6 images, `.dmg` images, and all of these inside MacBinary files. It finds every script and stack on the image, with its resource fork.
+- The `-o` option writes each result to a file in a folder. The folder has the same layout as the input.
+- scriptview reads SuperCard projects and standalones, from SuperCard 1.0 to 4.5. It prints every script in a project, including protected scripts. A comment names the object of each script, and the script is indented. `scriptview text` prints the text of the project's fields. Folders and disk images include projects, and `-o` writes the scripts of a project to a `.supertalk` file.
+- The `-e` option sets the text encoding of a classic file, for example `-e korean`. Use it when scriptview selects the wrong encoding. `scriptview encodings` lists the names that you can use.
+- `scriptview tree` shows wrapper records, such as precompiled references. Before, it showed `?` for them.
+
+### Fixed
+
+- Output is the same as `osadecompile` output for 12,117 of 12,143 scripts from GitHub. Before, 12,106 were the same.
+- scriptview adds parentheses around an Objective-C call inside a `repeat with` loop in more places: in conditions, on the `repeat with` line, in direct parameters, and in `its (…)`.
+- A handler name that starts with `_` prints in the `foo:x` form, for example `to _notify:x`.
+- A call that comes after two `¬` breaks prints in the `foo_(x)` form.
+- No space comes before a comment after `end foo:`.
+- A handler call with a `true` or `false` value prints with `with` or `without`. For example, `f to true` prints as `f with to`.
+- A raw `with`, `without`, or `given` label prints with its name when one exists, for example `with number` and `given path:x`.
+- A raw `«event …»` with no parameters of its own has no parentheses when it is the value of a parameter.
+- Two `¬` breaks after a one-line `tell … to` or `if … then` print as two. Before, they printed as three.
+- A bare `version` in an old script prints as `version`. Old compilers stored it as `version of current application`.
+- An untyped constant that has no name prints as `«constant ****…»`.
+- A script that holds only one `«data scpt…»` value prints that value. Before, it printed nothing.
+- Large run-only scripts print correctly. These are scripts whose rebuilt syntax tree has more than about 32,000 parts. Before, they printed garbled code or ran for hours. Of about 50,000 classic scripts, 133 now print correctly, each in about 0.1 seconds.
+- scriptview prints what is left of a damaged stack. It reads past a damaged block, and past a block that has a flag in its size. Of about 39,000 stacks, 61 now print more of their scripts and cards.
 
 ## 0.4.0
 
