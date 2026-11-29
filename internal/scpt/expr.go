@@ -12,7 +12,13 @@ func (dc *decompState) litExpr(n nodeRec) string {
 	if len(n.children) == 0 {
 		return "<lit>"
 	}
-	return dc.litRef(n.children[0])
+	ch := n.children[0]
+	if w := dc.wraps[ch]; dc.wrapType[ch] == wrapSpecifier && len(w) == 2 && n.end-n.start == 1 && dc.osCode[w[0]] == "cura" {
+		// Old compilers stored a bare `version` as a precompiled
+		// `version of current application`; the source had one word.
+		return dc.name(w[1])
+	}
+	return dc.litRef(ch)
 }
 
 // litRef resolves the payload ref of a literal: a negative ref names an
