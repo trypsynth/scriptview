@@ -183,7 +183,7 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 					label = name
 				}
 			}
-			given = append(given, label+":"+dc.operand(cell[1]))
+			given = append(given, label+":"+dc.paramOperand(cell[1]))
 			continue
 		}
 		switch dc.boolLit(cell[1]) {
@@ -520,6 +520,16 @@ func (dc *decompState) operand(id nodeID) string {
 		return "(" + dc.expr(id) + ")"
 	}
 	return dc.expr(id)
+}
+
+// paramOperand renders a parameter's value like operand, except that a raw
+// «event …» with no parameters of its own stays bare: given «class x»:«event y».
+func (dc *decompState) paramOperand(id nodeID) string {
+	s := dc.expr(id)
+	if dc.isCommand(id) && !(dc.nodes[id].typ == 'I' && !dc.hasArgs(id) && strings.HasPrefix(s, "«event ")) {
+		return "(" + s + ")"
+	}
+	return s
 }
 
 // joinItems renders a cons chain as a comma-separated list, keeping `¬`

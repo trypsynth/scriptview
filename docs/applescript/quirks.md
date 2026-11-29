@@ -17,6 +17,7 @@ Script Editor adds parentheses in these places, even when the tree has no parent
 - `my (x's foo:1)` gets parentheses around the call, and none inside.
 - A `tell` target that is a `whose` filter, a command, or an Objective-C style call: `tell (first process whose frontmost is true)`, `tell (make new document)`, `tell (NSString's stringWithString:x)`.
 - A `whose` filter after `a reference to` or `repeat with x in`: `repeat with t in (every tab whose title is "a")`.
+- A command as the value of a parameter: `default answer (current date)`, `given «class x»:(«event abcdefgh» 1)`. A raw `«event …»` with no parameters of its own stays bare there, and after `error` and its `number`: `given «class x»:«event abcdefgh»`. As a direct parameter or an operand it still gets them: `display dialog («event abcdefgh»)`.
 - A command after `not`: `not (exists file "x")`. A call to one of the script's own handlers doesn't get them: `not f()`.
 - A reference as an element's index: `column (item i of L) of w`. Without them, the `of` applies to the whole element.
 

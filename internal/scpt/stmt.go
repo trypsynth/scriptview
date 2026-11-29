@@ -158,11 +158,11 @@ func (dc *decompState) errorClause(n nodeRec) string {
 	const ev = "ascrerr "
 	parts := []string{"error"}
 	if msg := child(n, 1); msg != 0 {
-		parts = append(parts, dc.loopParens(msg, dc.operand(msg)))
+		parts = append(parts, dc.loopParens(msg, dc.paramOperand(msg)))
 	}
 	for _, cell := range dc.cells(child(n, 2)) {
 		label := dc.paramLabel(ev, cell[0])
-		parts = append(parts, label+" "+dc.operand(cell[1]))
+		parts = append(parts, label+" "+dc.paramOperand(cell[1]))
 	}
 	return strings.Join(parts, " ")
 }
