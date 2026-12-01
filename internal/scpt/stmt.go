@@ -162,7 +162,11 @@ func (dc *decompState) errorClause(n nodeRec) string {
 	}
 	for _, cell := range dc.cells(child(n, 2)) {
 		label := dc.paramLabel(ev, cell[0])
-		parts = append(parts, label+" "+dc.paramOperand(cell[1]))
+		value := dc.paramOperand(cell[1])
+		if dc.fromBytecode && (value == "number" || value == "partial result") {
+			value = "(" + value + ")" // to (number): alone it would start the number parameter
+		}
+		parts = append(parts, label+" "+value)
 	}
 	return strings.Join(parts, " ")
 }

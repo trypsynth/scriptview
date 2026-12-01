@@ -772,7 +772,11 @@ func (dc *decompState) expr(id nodeID) string {
 		if len(n.children) == 0 {
 			return "<ref>"
 		}
-		return dc.name(n.children[0])
+		name := dc.name(n.children[0])
+		if code := dc.osCode[n.children[0]]; dc.fromBytecode && prepositions[code] == name {
+			return "«class " + rawCode(code) + "»" // «class from» of x: from alone is a keyword
+		}
+		return name
 	case nodeEvery: // every <class>
 		return dc.everyExpr(n)
 	case nodeSome: // some <class>
