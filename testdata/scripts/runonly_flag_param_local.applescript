@@ -18,8 +18,8 @@ on f5 from a : 1 given b:b
 	set z to 2
 	return {a, b, z}
 end f5
-on f1 from a : 1 without b
+on f6 from a : 1 without b
 	local a, b
 	set z to 2
 	return {a, b, z}
-end f1
+end f6
