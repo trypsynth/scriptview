@@ -259,11 +259,25 @@ func (b *bcBuilder) usesAdditions(uses []nodeID) bool {
 	return false
 }
 
-// callsAdditions reports whether the script calls a Standard Additions command.
+// coreAdditions holds the Standard Additions commands that AppleScript
+// also defines, which compile after a use that leaves out the additions.
+var coreAdditions = map[string]bool{
+	"gtqpchlt": true, // choose from list
+	"sysodela": true, // delay
+	"sysonfo4": true, // info for
+	"earsffdr": true, // path to
+	"sysorpth": true, // path to resource
+	"rdwrclos": true, // close access
+	"sysodsct": true, // run script
+	"GURLGURL": true, // open location
+}
+
+// callsAdditions reports whether the script calls a Standard Additions
+// command that a use leaving out the additions would hide.
 func (b *bcBuilder) callsAdditions() bool {
 	for _, h := range b.src.allHandlers() {
 		for _, lit := range h.literals {
-			if c, ok := lit.(fasCode); ok && c.kind == osKindEvent && b.src.dictSet()[""].events[c.code] != "" {
+			if c, ok := lit.(fasCode); ok && c.kind == osKindEvent && b.src.dictSet()[""].events[c.code] != "" && !coreAdditions[c.code] {
 				return true
 			}
 		}
