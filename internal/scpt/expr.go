@@ -1045,11 +1045,15 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 	return part + " of " + container
 }
 
+// constantTerms holds the property terms that alone name a variable or
+// constant of AppleScript, so a property of the tell target needs its:
+// its result, its hours.
+var constantTerms = map[string]bool{"rslt": true, "hour": true, "min ": true, "days": true, "week": true}
+
 // possessiveExpr renders an of reference written as x's part, its part, or a bare property of the tell target.
 func (dc *decompState) possessiveExpr(n nodeRec) string {
 	if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
-		// result alone is the result variable: its result.
-		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" && code != "rslt" {
+		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" && !constantTerms[code] {
 			part := dc.expr(n.children[0])
 			if dc.fromBytecode && strings.HasPrefix(part, "«") {
 				// Alone, «class x» compiles as a class; its keeps
