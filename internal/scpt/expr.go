@@ -139,6 +139,15 @@ func (dc *decompState) commandArgs(n nodeRec) string {
 	return direct + " " + rest
 }
 
+// tightCommands holds the Standard Additions commands whose direct
+// parameter takes only an operand: ASCII character 65 + n adds n to the
+// character, where do shell script "x" & y joins the text first.
+var tightCommands = map[string]bool{
+	"sysontoc": true, // ASCII character
+	"sysocton": true, // ASCII number
+	"rdwrgeof": true, // get eof
+}
+
 // commandParts renders a command's direct parameter and, separately, its
 // keyword parameters.
 func (dc *decompState) commandParts(n nodeRec) (string, string) {
@@ -148,10 +157,11 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 	if direct := child(n, 1); direct != 0 {
 		if dn, ok := dc.nodes[direct]; ok {
 			arg := dc.operand(direct)
-			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] || dc.fromBytecode && binOps[dn.typ].tok != "" && dc.mentionsLabel(direct, 0) {
+			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] || dc.fromBytecode && binOps[dn.typ].tok != "" && (dc.mentionsLabel(direct, 0) || tightCommands[ev]) {
 				// click (first item whose …); do shell script (x as string),
 				// where `as string` would be the command's own parameter;
-				// do shell script ("x" & password), where password would be.
+				// do shell script ("x" & password), where password would be;
+				// ASCII character (65 + n).
 				arg = "(" + arg + ")"
 			} else {
 				arg = dc.loopParens(direct, arg)
