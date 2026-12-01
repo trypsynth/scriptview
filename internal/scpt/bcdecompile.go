@@ -536,6 +536,7 @@ func (s *bcSim) simOperator(in instr) error {
 			return err
 		}
 		kind := in.args[0]
+		r.id = b.stmtValue(r)
 		if kind == 11 { // not
 			s.push(b.node(nodeNot, r.id))
 			break
@@ -544,6 +545,7 @@ func (s *bcSim) simOperator(in instr) error {
 		if err != nil {
 			return err
 		}
+		l.id = b.stmtValue(l)
 		ops := []string{"Equal", "NotEqual", "GreaterThan", "GreaterThanOrEqual", "LessThan",
 			"LessThanOrEqual", "StartsWith", "EndsWith", "Contains"}
 		switch {
@@ -565,10 +567,7 @@ func (s *bcSim) simOperator(in instr) error {
 		if name == "Negate" {
 			typ = nodeNegate
 		}
-		if v.gotten && isReference(b.out.nodes[v.id]) {
-			v.id = b.node(nodeGet, v.id) // not (get x of y): evaluated before the operator
-		}
-		s.push(b.node(typ, v.id))
+		s.push(b.node(typ, b.stmtValue(v))) // not (get x of y)
 	case "And", "Or":
 		left, err := s.pop(in)
 		if err != nil {
@@ -673,6 +672,11 @@ func (s *bcSim) simReference(in instr) error {
 			k, _ := s.pop(in)
 			values[i] = v.id
 			keys[i] = bh.keyOf(k.id)
+		}
+		kept := s.pc >= 3 && bh.prog[s.pc-3].name == "GCSwap" && bh.prog[s.pc-2].name == "Pop"
+		if parts, container, ok := b.sharedContainer(values, kept); ok {
+			s.push(b.node(nodeOf, b.node(nodeRecord, b.cells(keys, parts)), container)) // {ids:id} of notes
+			break
 		}
 		s.push(b.node(nodeRecord, b.cells(keys, values)))
 	case "MakeObjectAlias":
