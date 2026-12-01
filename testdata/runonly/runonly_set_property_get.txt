@@ -1,0 +1,9 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+set str to "abc"
+set L to {}
+set text item delimiters of AppleScript to get character 1 of str
+set text item delimiters of AppleScript to character 1 of str
+set end of L to get character 2 of str
+set end of L to character 2 of str
+set text item delimiters of AppleScript to ""

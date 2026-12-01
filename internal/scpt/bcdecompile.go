@@ -700,8 +700,9 @@ func (s *bcSim) simReference(in instr) error {
 		if err != nil {
 			return err
 		}
-		s.emit(b.node(nodeSet, v.id, ref.id))
-		s.stack = append(s.stack, stackVal{id: v.id, assigned: true, count: -1})
+		value := b.stmtValue(v) // set x's y to (get z of w): a reference is set as is
+		s.emit(b.node(nodeSet, value, ref.id))
+		s.stack = append(s.stack, stackVal{id: value, assigned: true, count: -1})
 	}
 	return nil
 }
