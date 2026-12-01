@@ -1004,7 +1004,8 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 // possessiveExpr renders an of reference written as x's part, its part, or a bare property of the tell target.
 func (dc *decompState) possessiveExpr(n nodeRec) string {
 	if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
-		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" {
+		// result alone is the result variable: its result.
+		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" && code != "rslt" {
 			part := dc.expr(n.children[0])
 			if dc.fromBytecode && strings.HasPrefix(part, "«") {
 				// Alone, «class x» compiles as a class; its keeps

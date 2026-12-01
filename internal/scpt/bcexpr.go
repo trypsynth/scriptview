@@ -240,7 +240,32 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 	if len(keys) > 0 {
 		labels = b.cells(keys, values)
 	}
+	if bh.tellDepth > 0 && len(keys) > 0 && b.out.nodes[direct.id].typ == nodeMe && b.definesHandler(name) {
+		// In a tell, a command goes to the target unless written with my:
+		// my (offset of x in y).
+		call := b.node(nodeLine, b.node(nodeCall, b.keyRef(name), b.ref(), labels))
+		b.out.nodes[call] = nodeRec{typ: nodeLine, flags: flagParens, children: b.out.nodes[call].children}
+		id := b.node(nodeOf, call, direct.id)
+		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagAltSyntax, children: []nodeID{call, direct.id}}
+		return id, nil
+	}
 	return b.node(nodeCall, b.keyRef(name), directID, labels), nil
+}
+
+// definesHandler reports whether name is a handler of the script: an
+// identifier, or a command such as offset that the script redefines (path
+// to me stays a command with me as its direct parameter).
+func (b *bcBuilder) definesHandler(name fasValue) bool {
+	c, ok := name.(fasCode)
+	if !ok {
+		return true
+	}
+	for _, h := range b.src.allHandlers() {
+		if hc, ok := h.name.(fasCode); ok && hc.code == c.code {
+			return true
+		}
+	}
+	return false
 }
 
 // errorCommand builds `error msg number n …` from Error:

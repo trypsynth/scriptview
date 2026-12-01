@@ -1,0 +1,13 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+on offset of x in L
+	return 1
+end offset
+
+on min_(L)
+	return 1
+end min_
+
+tell {3}
+	set {i} to my (offset of my min_(it) in it)
+end tell

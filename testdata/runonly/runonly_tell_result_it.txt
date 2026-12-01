@@ -1,0 +1,14 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+on mk(N)
+	script
+		property result : {}
+	end script
+	tell result
+		if N > 0 then
+			return 1
+		end if
+		set end of its result to N
+		it
+	end tell
+end mk

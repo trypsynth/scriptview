@@ -99,8 +99,10 @@ func (bh *bcHandler) tellStmt(pc int, stack *[]stackVal) (nodeID, int, bool, err
 		return 0, 0, false, err
 	}
 	var value nodeID
+	// A last statement of just `it`: StoreResult PushIt EndTell.
+	lastIt := j-2 > pc && bh.prog[j-1].name == "PushIt" && bh.prog[j-2].name == "StoreResult"
 	for _, v := range rest {
-		if !v.undefined && !v.assigned && !v.it {
+		if !v.undefined && !v.assigned && (!v.it || lastIt) {
 			value = v.id
 			if len(stmts) > 0 || j+1 >= len(bh.prog) || !consumesValue(bh.prog[j+1].name) {
 				value = b.stmtValue(v)
