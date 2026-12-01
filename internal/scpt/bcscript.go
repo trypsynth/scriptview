@@ -2,6 +2,7 @@ package scpt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -62,6 +63,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	defer func() { b.scopes = b.scopes[:len(b.scopes)-1] }()
 	var items, uses []nodeID
 	var runBody []nodeID
+	usePos := 0
 	// The compiler puts the implicit run handler after every other handler,
 	// so a run handler anywhere else was written out: on run.
 	lastHandler := -1
@@ -158,6 +160,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		}
 		if c, ok := name.(fasCode); ok && c.code == "pimr" {
 			uses = b.useStatements(entry)
+			usePos = len(items)
 			continue
 		}
 		if c, ok := name.(fasCode); ok && c.code == "pare" && entry == nil {
@@ -199,6 +202,12 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 			items = append(items, b.node(nodeLine, prop))
 		}
 	}
+	// A use after other declarations stays there: its entry's place in
+	// the name table sets the index of every name after it.
+	if usePos > 0 && len(uses) > 0 && (b.usesAdditions(uses) || !b.callsAdditions()) {
+		items = slices.Concat(items[:usePos], uses, []nodeID{b.node(nodeLine)}, items[usePos:])
+		uses = nil
+	}
 	if n := len(items); !top && n > 0 && len(b.out.nodes[items[n-1]].children) == 0 {
 		items = items[:n-1] // no blank line before `end script`
 	}
@@ -210,7 +219,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	if len(runBody) > 0 {
 		items = append(items, runBody...)
 	}
-	if top && len(uses) == 0 {
+	if top && len(uses) == 0 && usePos == 0 {
 		b.out.noUse = true
 	}
 	if len(uses) > 0 {

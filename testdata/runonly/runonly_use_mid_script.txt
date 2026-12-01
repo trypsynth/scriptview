@@ -1,0 +1,14 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+property a : 1
+on f()
+	return a
+end f
+
+use framework "Foundation"
+
+property this : current application
+property NSDate : a reference to current application's NSDate
+on g()
+	NSDate's |date|()'s timeIntervalSince1970()
+end g
