@@ -581,7 +581,14 @@ func (b *bcBuilder) specBlock(x *fasBlock) (nodeID, bool) {
 		return withContainer(b.node(nodeMiddle)), true
 	case x.kind == 123 && len(it) == 3:
 		// An optional/typed handler parameter: name [as class] [: default].
-		v := b.node(nodeVar, key(it[0]))
+		name := key(it[0])
+		if s := b.out.refName[name]; strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
+			if b.out.verbatim == nil {
+				b.out.verbatim = map[nodeID]bool{}
+			}
+			b.out.verbatim[name] = true // a pattern, kept as text: given t:{hours:h} : {hours:0}
+		}
+		v := b.node(nodeVar, name)
 		if it[1] != nil {
 			v = b.node(nodeCoerce, v, b.literal(it[1]))
 		}

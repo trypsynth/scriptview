@@ -27,6 +27,9 @@ func (dc *decompState) nameAs(ref nodeID, kind termKind) string {
 		}
 	}
 	if name := dc.refName[ref]; name != "" {
+		if dc.verbatim[ref] {
+			return name
+		}
 		if dc.piped[ref] || dc.isTermWord(name) {
 			return pipe(name)
 		}

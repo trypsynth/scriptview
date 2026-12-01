@@ -42,6 +42,9 @@ type decompState struct {
 	osCode map[nodeID]string
 	// piped marks identifiers written as |name| in the source.
 	piped map[nodeID]bool
+	// verbatim holds names that print as stored: a handler parameter
+	// pattern that the compiler kept as text, {hours:h, minutes:m}.
+	verbatim map[nodeID]bool
 	// osEnum holds the enumeration type of typed-constant refs.
 	osEnum map[nodeID]string
 	// scopes is the stack of applications whose terminology is in scope,
