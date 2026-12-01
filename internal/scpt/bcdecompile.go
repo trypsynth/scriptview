@@ -302,8 +302,8 @@ func (e errUnsupported) Error() string {
 
 // sharedContainer reports whether list items are properties of one and the
 // same container node, as `{a, b} of x` compiles, and returns the parts.
-func (b *bcBuilder) sharedContainer(items []nodeID) ([]nodeID, nodeID, bool) {
-	if len(items) < 2 {
+func (b *bcBuilder) sharedContainer(items []nodeID, kept bool) ([]nodeID, nodeID, bool) {
+	if len(items) < 2 && !(len(items) == 1 && kept) {
 		return nil, 0, false
 	}
 	var parts []nodeID
@@ -565,6 +565,9 @@ func (s *bcSim) simOperator(in instr) error {
 		if name == "Negate" {
 			typ = nodeNegate
 		}
+		if v.gotten && isReference(b.out.nodes[v.id]) {
+			v.id = b.node(nodeGet, v.id) // not (get x of y): evaluated before the operator
+		}
 		s.push(b.node(typ, v.id))
 	case "And", "Or":
 		left, err := s.pop(in)
@@ -640,7 +643,10 @@ func (s *bcSim) simReference(in instr) error {
 			v, _ := s.pop(in)
 			items[i] = v.id
 		}
-		if parts, container, ok := b.sharedContainer(items); ok {
+		// {name} of x keeps x on the stack like {name, artist} of x, and
+		// drops it with GCSwap and Pop before the count.
+		kept := s.pc >= 3 && bh.prog[s.pc-3].name == "GCSwap" && bh.prog[s.pc-2].name == "Pop"
+		if parts, container, ok := b.sharedContainer(items, kept); ok {
 			// {name, artist} of current track: one container, kept on
 			// the stack with Dup and GCSwap.
 			kind := byte(nodeList)
