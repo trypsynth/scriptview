@@ -1,0 +1,8 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+on run
+	set y to 2
+	script S
+	end script
+	return S
+end run

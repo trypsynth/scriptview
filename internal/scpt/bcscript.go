@@ -105,7 +105,9 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					// on run … end run compiles to.
 					// An empty body is an empty on run handler too: code
 					// with no statements has no run handler.
-					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) {
+					// A script object in the code was written in on run too: at
+					// the top level it would be a property.
+					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) && !definesScript(h) {
 						runBody = body
 						continue
 					}
@@ -232,6 +234,18 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		}
 	}
 	return items, nil
+}
+
+// definesScript reports whether a handler's code stores a named script
+// object in a local variable.
+func definesScript(h handlerCode) bool {
+	prog, _ := disassemble(h.code)
+	for i := 1; i < len(prog); i++ {
+		if prog[i-1].name == "EndDefineActor" && strings.HasPrefix(prog[i].name, "PopVariable") {
+			return true
+		}
+	}
+	return false
 }
 
 // usesAdditions reports whether use statements include `use scripting additions`.
