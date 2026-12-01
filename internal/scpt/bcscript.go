@@ -170,6 +170,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		}
 		if c, ok := name.(fasCode); ok && c.code == "pimr" {
 			uses = b.useStatements(entry)
+			b.hidesAdditions = b.hidesAdditions || !top && !b.usesAdditions(uses)
 			usePos = len(items)
 			continue
 		}
@@ -226,7 +227,11 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 			items = append([]nodeID{b.node(nodeLine, b.node(nodeGlobal, b.cons(globals)))}, items...)
 		}
 	}
-	if len(runBody) > 0 {
+	if top && len(runBody) > 0 && b.hidesAdditions && b.callsAdditions() {
+		// A script object's use leaves out the scripting additions for the
+		// code after it, so the top-level code that calls them came first.
+		items = slices.Concat(runBody, []nodeID{b.node(nodeLine)}, items)
+	} else if len(runBody) > 0 {
 		items = append(items, runBody...)
 	}
 	if top && len(uses) == 0 && usePos == 0 {
@@ -753,6 +758,7 @@ func (b *bcBuilder) scriptInit(blk *fasBlock) ([]nodeID, error) {
 				if b.out.osCode[child0(t)] == "pimr" {
 					// use framework "X" inside the script object.
 					if uses := b.usesFromNode(n.children[0]); len(uses) > 0 {
+					b.hidesAdditions = b.hidesAdditions || !b.usesAdditions(uses)
 						props = append(props, uses...)
 						continue
 					}

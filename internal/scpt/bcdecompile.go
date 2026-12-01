@@ -36,6 +36,9 @@ type bcBuilder struct {
 	// emittedScripts names the script objects and handlers already written,
 	// so another property holding the same one refers to it by name.
 	emittedScripts map[*fasBlock]fasValue
+	// hidesAdditions is set when a script object's use statements leave
+	// out the scripting additions.
+	hidesAdditions bool
 }
 
 func newBCBuilder(src *decompState) *bcBuilder {
