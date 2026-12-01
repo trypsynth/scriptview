@@ -64,6 +64,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	var items, uses []nodeID
 	var runBody []nodeID
 	usePos := 0
+	written := map[string]bool{} // the script objects this scope defines
 	// The compiler puts the implicit run handler after every other handler,
 	// so a run handler anywhere else was written out: on run.
 	lastHandler := -1
@@ -137,7 +138,14 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), b.node(nodeVar, b.keyRef(prev)))))
 					continue
 				}
+				own, _ := e.items[0].(string)
+				if n, ok := name.(string); ok && own != "" && !strings.EqualFold(n, own) && written[strings.ToLower(own)] {
+					// property sub1 : sub_foo, a copy of a script written above.
+					items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), b.node(nodeVar, b.keyRef(own)))))
+					continue
+				}
 				if len(e.items) >= 4 {
+					written[strings.ToLower(own)] = true
 					if b.emittedScripts == nil {
 						b.emittedScripts = map[*fasBlock]fasValue{}
 					}
