@@ -286,7 +286,7 @@ func (b *bcBuilder) globalAccesses(entries []fasValue) map[string]bool {
 func (b *bcBuilder) globals(entries []fasValue) []nodeID {
 	seen := map[string]bool{"result": true, "applescript": true}
 	var out []nodeID
-	for _, entry := range entries {
+	for _, entry := range b.nestedEntries(entries) {
 		h, ok := b.src.handlerFrom(entry)
 		if !ok {
 			continue
@@ -309,6 +309,27 @@ func (b *bcBuilder) globals(entries []fasValue) []nodeID {
 			}
 			seen[strings.ToLower(name)] = true
 			out = append(out, b.node(nodeVar, b.nameRef(name)))
+		}
+	}
+	return out
+}
+
+// nestedEntries returns entries and the entries of the script objects
+// among them or in their handlers, at any depth: a script object's handler
+// sees the globals that the top level declares.
+func (b *bcBuilder) nestedEntries(entries []fasValue) []fasValue {
+	out := slices.Clone(entries)
+	for _, entry := range entries {
+		if h, ok := b.src.handlerFrom(entry); ok {
+			out = append(out, b.nestedEntries(h.literals)...)
+			continue
+		}
+		e, ok := entry.(*fasBlock)
+		if !ok || e.kind != 15 || len(e.items) < 4 {
+			continue
+		}
+		if table, ok := e.items[3].([]fasValue); ok && len(table) > 2 {
+			out = append(out, b.nestedEntries(table[2:])...)
 		}
 	}
 	return out

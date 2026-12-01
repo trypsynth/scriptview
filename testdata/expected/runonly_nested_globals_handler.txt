@@ -1,0 +1,9 @@
+global G1
+on mk()
+	script S
+		on f()
+			return G1
+		end f
+	end script
+	return S
+end mk
