@@ -252,7 +252,11 @@ func (dc *decompState) handlerFrom(v fasValue) (handlerCode, bool) {
 		h.code = code
 	}
 	if bind, ok := b.items[3].(fasBinding); ok {
-		h.labeled = len(bind.keys)
+		for _, v := range bind.values {
+			if c, ok := v.(fasCode); !ok || c.code != "true" && c.code != "fals" { // with x and without x get no variable slot here
+				h.labeled++
+			}
+		}
 	}
 	// Positional parameters: block4{count, block0{name…}}; an event
 	// handler's direct parameter is a bare name.
