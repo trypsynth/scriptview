@@ -1,0 +1,12 @@
+set r to display dialog "x" default answer "a" buttons {"OK"} giving up after 1 without hidden answer
+set r to choose from list {"A"} with empty selection allowed without multiple selections allowed
+set r to choose from list {"A"} with empty selection allowed without multiple selections allowed
+on f given a:a, b:b, c:c
+	return a
+end f
+on g from x given a:a, b:b
+	return a
+end g
+f with b without a given c:3
+f with b without a given c:3
+g without from given a:1

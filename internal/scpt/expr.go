@@ -165,10 +165,15 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 	cells := dc.cells(child(n, 2))
 	hasOf := false
 	cmdParts := map[int]string{} // part index → its parameter label
+	// A value under given prints last anyway: only values in place count.
+	lastValue, inOrder := dc.flagOrder(cells, func(cell []nodeID) bool {
+		_, user := dc.refName[cell[0]]
+		return user || strings.HasPrefix(dc.paramLabel(ev, cell[0]), "«")
+	})
 	for _, cell := range cells {
 		hasOf = hasOf || dc.paramLabel(ev, cell[0]) == "of"
 	}
-	for _, cell := range cells {
+	for i, cell := range cells {
 		label := dc.paramLabel(ev, cell[0])
 		if _, user := dc.refName[cell[0]]; user && dc.boolLit(cell[1]) == "" {
 			// A user-defined label on a command handler: `given label:value`.
@@ -189,10 +194,12 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 			given = append(given, label+":"+dc.paramOperand(cell[1]))
 			continue
 		}
-		switch dc.boolLit(cell[1]) {
-		case "true":
+		switch lit := dc.boolLit(cell[1]); {
+		case dc.fromBytecode && (i < lastValue || !inOrder) && lit != "":
+			parts = append(parts, label+" "+lit) // hidden answer false
+		case lit == "true":
 			with = append(with, label)
-		case "false":
+		case lit == "false":
 			without = append(without, label)
 		default:
 			value := dc.expr(cell[1])
@@ -392,6 +399,45 @@ func pipe(name string) string {
 
 // callArgs renders a user handler's argument list, from either a call or a
 // signature: "(a, b)", " given k:v", or both.
+// flagOrder returns the index of the last parameter that isn't true or
+// false, and whether the flags after it run every true before every false.
+// Run-only output must keep the parameter order, and with moves a label to
+// the end, with before without.
+func (dc *decompState) flagOrder(cells [][]nodeID, skip func([]nodeID) bool) (lastValue int, inOrder bool) {
+	lastValue, inOrder = -1, true
+	for i, cell := range cells {
+		if dc.boolLit(cell[1]) == "" && (skip == nil || !skip(cell)) {
+			lastValue = i
+		}
+	}
+	seenFalse := false
+	for _, cell := range cells[lastValue+1:] {
+		lit := dc.boolLit(cell[1])
+		inOrder = inOrder && !(seenFalse && lit == "true")
+		seenFalse = seenFalse || lit == "false"
+	}
+	return lastValue, inOrder
+}
+
+// givenOrder reports whether a handler call's labeled parameters run true
+// flags, then false flags, then values: the order that with, without and
+// given put them in.
+func (dc *decompState) givenOrder(cells [][]nodeID) bool {
+	rank := map[string]int{"true": 0, "false": 1, "": 2}
+	last := 0
+	for _, cell := range cells {
+		if _, ok := prepositions[dc.osCode[cell[0]]]; ok {
+			continue
+		}
+		r := rank[dc.boolLit(cell[1])]
+		if r < last {
+			return false
+		}
+		last = r
+	}
+	return true
+}
+
 func (dc *decompState) callArgs(n nodeRec, isCall bool) string {
 	var args []string
 	direct := ""
@@ -404,16 +450,12 @@ func (dc *decompState) callArgs(n nodeRec, isCall bool) string {
 	}
 	var given, withs, withouts []string
 	cells := dc.cells(child(n, 2))
-	lastValue := -1 // run-only output keeps the order: with moves a label to the end
-	for i, cell := range cells {
-		if dc.boolLit(cell[1]) == "" {
-			lastValue = i
-		}
-	}
+	lastValue, inOrder := dc.flagOrder(cells, nil)
+	givenOrder := dc.givenOrder(cells)
 	for i, cell := range cells {
 		if prep, ok := prepositions[dc.osCode[cell[0]]]; ok {
 			switch lit := dc.boolLit(cell[1]); {
-			case dc.fromBytecode && i < lastValue:
+			case dc.fromBytecode && (i < lastValue || !inOrder):
 			case lit == "true":
 				withs = append(withs, prep) // f to true prints as f with to
 				continue
@@ -428,10 +470,12 @@ func (dc *decompState) callArgs(n nodeRec, isCall bool) string {
 			direct += " " + prep + " " + value
 			continue
 		}
-		switch dc.boolLit(cell[1]) {
-		case "true":
+		switch lit := dc.boolLit(cell[1]); {
+		case dc.fromBytecode && !givenOrder:
+			given = append(given, dc.name(cell[0])+":"+dc.operand(cell[1])) // given a:false, c:3
+		case lit == "true":
 			withs = append(withs, dc.name(cell[0]))
-		case "false":
+		case lit == "false":
 			withouts = append(withouts, dc.name(cell[0]))
 		default:
 			given = append(given, dc.name(cell[0])+":"+dc.operand(cell[1]))
