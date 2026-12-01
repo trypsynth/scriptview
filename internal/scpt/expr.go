@@ -861,16 +861,6 @@ func (dc *decompState) binaryExpr(n nodeRec, op binOp) string {
 	if n.typ == nodePow { // ^ groups to the right: (x ^ 2) ^ 0.5, x ^ 2 ^ 0.5
 		left, right = dc.sub(n.children[0], op.prec+1), dc.sub(n.children[1], op.prec)
 	}
-	if dc.fromBytecode {
-		// (f of x from a) & (f of x from b): a labeled call takes the
-		// rest of the line as its parameters.
-		if dc.isLabeledCall(n.children[0]) {
-			left = "(" + left + ")"
-		}
-		if dc.isLabeledCall(n.children[1]) {
-			right = "(" + right + ")"
-		}
-	}
 	if l, ok := binOps[dc.nodes[n.children[0]].typ]; ok && (op.prec == 3 || op.prec == 4) && l.prec == op.prec {
 		left = "(" + left + ")" // comparisons don't chain: (x = "") = false
 	}
@@ -1227,9 +1217,9 @@ func (dc *decompState) sub(id nodeID, minPrec int) string {
 		return "(" + dc.expr(id) + ")"
 	}
 	s := dc.expr(id)
-	if dc.prec(id) < minPrec || minPrec >= precAtom && dc.isLabeledCall(id) {
-		// file (f of x at y), named (f for x): a labeled call takes the
-		// rest of the line as its parameters.
+	if dc.prec(id) < minPrec || (minPrec >= precAtom || dc.fromBytecode) && dc.isLabeledCall(id) {
+		// file (f of x at y), named (f for x), (f given h:g) as text: a
+		// labeled call takes the rest of the line as its parameters.
 		return "(" + s + ")"
 	}
 	return s
