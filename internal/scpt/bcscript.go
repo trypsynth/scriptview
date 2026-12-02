@@ -758,7 +758,7 @@ func (b *bcBuilder) scriptInit(blk *fasBlock) ([]nodeID, error) {
 				if b.out.osCode[child0(t)] == "pimr" {
 					// use framework "X" inside the script object.
 					if uses := b.usesFromNode(n.children[0]); len(uses) > 0 {
-					b.hidesAdditions = b.hidesAdditions || !b.usesAdditions(uses)
+						b.hidesAdditions = b.hidesAdditions || !b.usesAdditions(uses)
 						props = append(props, uses...)
 						continue
 					}
