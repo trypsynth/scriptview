@@ -605,8 +605,8 @@ func (b *bcBuilder) specBlock(x *fasBlock) (nodeID, bool) {
 			return part
 		}
 		container := it[0]
-		if c, ok := container.(*fasBlock); ok && c.kind == 15 {
-			return part // the script itself: use scripting additions
+		if c, ok := container.(*fasBlock); ok && (c.kind == 15 || c.kind == 19 && len(c.items) == 0) {
+			return part // the script itself (use scripting additions), or the item a whose test checks
 		}
 		if c, ok := container.(*fasBlock); ok && c.kind == 20 && len(c.items) == 1 {
 			container = c.items[0] // only the outermost reference says "a reference to"
@@ -644,6 +644,20 @@ func (b *bcBuilder) specBlock(x *fasBlock) (nodeID, bool) {
 		n := b.node(nodeRange, key(it[1]), b.literal(it[2]), b.literal(it[3]))
 		b.out.nodes[n] = nodeRec{typ: nodeRange, flags: flagThe, children: b.out.nodes[n].children}
 		return withContainer(n), true
+	case x.kind == 26 && len(it) == 2:
+		container := it[0]
+		if c, ok := container.(*fasBlock); ok && c.kind == 20 && len(c.items) == 1 {
+			container = c.items[0]
+		}
+		return b.node(nodeWhose, b.literal(container), b.literal(it[1])), true
+	case x.kind >= 33 && x.kind <= 43 && len(it) == 2:
+		// A whose test: 33 plus the MakeComp kind.
+		ops := []byte{binaryNodeType["Equal"], binaryNodeType["NotEqual"], binaryNodeType["GreaterThan"],
+			binaryNodeType["GreaterThanOrEqual"], binaryNodeType["LessThan"], binaryNodeType["LessThanOrEqual"],
+			binaryNodeType["StartsWith"], binaryNodeType["EndsWith"], binaryNodeType["Contains"], nodeAnd, nodeOr}
+		return b.node(ops[x.kind-33], b.literal(it[0]), b.literal(it[1])), true
+	case x.kind == 44 && len(it) == 1:
+		return b.node(nodeNot, b.literal(it[0])), true
 	case x.kind == 30 && len(it) == 1:
 		return withContainer(b.node(nodeBeginning)), true
 	case x.kind == 31 && len(it) == 1:

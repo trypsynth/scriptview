@@ -118,6 +118,9 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 		part = b.node(nodeMiddle, bh.keyOf(cls.id))
 	}
 	if container.it {
+		if next, ok := bh.index[in.off+in.size]; ok && !container.tested && next < len(bh.prog) && bh.prog[next].name == "GCSwap" {
+			return b.node(nodeOf, part, container.id), nil // {name, visible} of it: one it for the list
+		}
 		if p := b.out.nodes[part]; kind == 0 && (p.typ == nodeVar || p.typ == nodeProp) {
 			// A plain name alone would be a variable (its option_down), and
 			// a class name alone the class (its file); the renderer decides.

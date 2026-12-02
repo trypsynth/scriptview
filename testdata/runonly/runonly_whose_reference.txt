@@ -1,0 +1,16 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+property p1 : a reference to (every «class prcs» of application "System Events" whose visible = true)
+property p2 : a reference to (every «class prcs» of application "System Events" whose name ≠ "x")
+property p3 : a reference to (every «class prcs» of application "System Events" whose name contains "x")
+property p4 : a reference to (every «class prcs» of application "System Events" whose name starts with "x")
+property p5 : a reference to (every «class prcs» of application "System Events" whose name ends with "x")
+property p6 : a reference to (every «class prcs» of application "System Events" whose «class idux» > 5)
+property p7 : a reference to (every «class prcs» of application "System Events" whose «class idux» < 5)
+property p8 : a reference to (every «class prcs» of application "System Events" whose «class idux» ≥ 5)
+property p9 : a reference to (every «class prcs» of application "System Events" whose «class idux» ≤ 5)
+property p10 : a reference to (every «class prcs» of application "System Events" whose visible = true and frontmost = false)
+property p11 : a reference to (every «class prcs» of application "System Events" whose visible = true or frontmost = false)
+property p12 : a reference to (every «class prcs» of application "System Events" whose not visible)
+property p13 : a reference to (every «class prcs» of application "System Events" whose "abc" contains name)
+property p14 : a reference to (every «class prcs» of application "System Events" whose name does not contain "x")

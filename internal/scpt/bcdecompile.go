@@ -263,6 +263,7 @@ type stackVal struct {
 	id        nodeID
 	undefined bool // PushUndefined
 	it        bool // PushIt: no explicit target/direct parameter
+	tested    bool // the item a whose clause examines, also it
 	assigned  bool // already stored by a set statement (Pop*/SetData peek)
 	scriptDef bool // a script object definition (DefineActor)
 	next      bool // PushNext marker for continue
@@ -438,7 +439,7 @@ func (s *bcSim) simPush(in instr) error {
 		v := bh.lit(in.args[len(in.args)-1])
 		if blk, ok := v.(*fasBlock); ok && blk.kind == 19 {
 			// The object a whose clause examines: `it`.
-			s.stack = append(s.stack, stackVal{id: b.node(nodeIt), it: true, count: -1})
+			s.stack = append(s.stack, stackVal{id: b.node(nodeIt), it: true, tested: true, count: -1})
 			break
 		}
 		sv := stackVal{id: b.literal(v), count: -1}
