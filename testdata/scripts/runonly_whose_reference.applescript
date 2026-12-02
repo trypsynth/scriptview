@@ -12,3 +12,4 @@ property p11 : a reference to (every «class prcs» of application "System Event
 property p12 : a reference to (every «class prcs» of application "System Events" whose not «property pvis»)
 property p13 : a reference to (every «class prcs» of application "System Events" whose «property pnam» is in "abc")
 property p14 : a reference to (every «class prcs» of application "System Events" whose «property pnam» does not contain "x")
+return p1
