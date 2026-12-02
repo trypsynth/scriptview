@@ -18,7 +18,8 @@
 // "CocoaStandard", or an application name. kind is one of
 // c (class), p (property), e (enumerator), E (enumerator qualified by its
 // enumeration: code is enumeration code + "/" + enumerator code), v
-// (command/event), a (command parameter; code is event code + "/" +
+// (command/event), d (Standard Additions command with no direct
+// parameter), a (command parameter; code is event code + "/" +
 // parameter code), b (bundle identifier of the scope's application), n
 // (name of an application that ships with macOS), sc/sp/sv (legacy synonym
 // code for a class/property/command, used only when nothing else matches).
@@ -153,6 +154,9 @@ func main() {
 		}
 		var srcTerms []term
 		walk(root, "", func(kind, event string, n node) {
+			if kind == "d" && src.scope != "" {
+				return // only Standard Additions commands are sent to me: my (current date)
+			}
 			code := n.Code
 			if kind == "a" || kind == "E" {
 				code = event + "/" + n.Code
@@ -323,6 +327,15 @@ func expandIncludes(data []byte, depth int) []byte {
 	})
 }
 
+func hasChild(n node, name string) bool {
+	for _, c := range n.Children {
+		if c.XMLName.Local == name {
+			return true
+		}
+	}
+	return false
+}
+
 // walk visits terminology-bearing elements. event is the enclosing command
 // code, for parameters.
 func walk(n node, event string, visit func(kind, event string, n node)) {
@@ -366,6 +379,9 @@ func walk(n node, event string, visit func(kind, event string, n node)) {
 		}
 	case "command", "event":
 		visit("v", "", n)
+		if !hasChild(n, "direct-parameter") {
+			visit("d", "", n)
+		}
 		event = n.Code
 	case "parameter":
 		if event != "" {

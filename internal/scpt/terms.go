@@ -329,6 +329,8 @@ type dict struct {
 	words map[string]bool
 	// labels caches each event's parameter labels (lowercase).
 	labels map[string]map[string]bool
+	// noDirect holds the commands that take no direct parameter.
+	noDirect map[string]bool
 }
 
 // eventLabels returns the lowercase parameter labels of event in d.
@@ -369,7 +371,7 @@ func newDict() *dict {
 	return &dict{
 		classes: map[string]string{}, props: map[string]string{}, enums: map[string]string{},
 		events: map[string]string{}, params: map[string]string{}, plurals: map[string]string{},
-		qenums: map[string]string{},
+		qenums: map[string]string{}, noDirect: map[string]bool{},
 	}
 }
 
@@ -497,6 +499,8 @@ func loadDicts(tsv string) termSet {
 			d.enums[code] = name
 		case "v":
 			d.events[code] = name
+		case "d":
+			d.noDirect[code] = true
 		case "a":
 			d.params[code] = name
 		case "E":

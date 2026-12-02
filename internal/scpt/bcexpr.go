@@ -255,18 +255,11 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 	return b.node(nodeCall, b.keyRef(name), directID, labels), nil
 }
 
-// noDirectCommands holds the Standard Additions commands that take no
-// direct parameter, so me sent to one in a tell is its target: my (current date).
-var noDirectCommands = map[string]bool{
-	"sysoppcb": true, "sysochcl": true, "sysostdf": true, "sysonwfl": true,
-	"sysostfl": true, "sysochra": true, "sysochur": true, "earslvol": true,
-	"sysooffs": true, "JonsgClp": true, "JonsiClp": true, "sysocpls": true,
-	"misccurd": true, "sysogtvl": true, "sysosigt": true, "sysoGMT ": true,
-}
-
+// noDirectCommand reports whether name is a Standard Additions command with
+// no direct parameter, so me sent to one in a tell is its target: my (current date).
 func noDirectCommand(name fasValue) bool {
 	c, ok := name.(fasCode)
-	return ok && noDirectCommands[c.code]
+	return ok && terms.dicts[""].noDirect[c.code]
 }
 
 // definesHandler reports whether name is a handler of the script: an
