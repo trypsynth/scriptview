@@ -1380,7 +1380,7 @@ func (dc *decompState) isMyCall(id nodeID) bool {
 // rangeBound renders one end of a range of class: text my i thru -1, but
 // text (my f(x)) thru -1.
 func (dc *decompState) rangeBound(id, class nodeID) string {
-	if b, ok := dc.nodes[id]; ok && b.typ == nodeIndex && b.flags == 0 && len(b.children) == 2 {
+	if b, ok := dc.nodes[id]; ok && !dc.fromBytecode && b.typ == nodeIndex && b.flags == 0 && len(b.children) == 2 {
 		if code, ok := dc.osCode[b.children[0]]; ok && code == dc.osCode[class] {
 			id = b.children[1] // text 1 thru -5, stored as text 1 thru (text -5)
 		}
