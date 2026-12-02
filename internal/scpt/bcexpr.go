@@ -240,7 +240,7 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 	if len(keys) > 0 {
 		labels = b.cells(keys, values)
 	}
-	if bh.tellDepth > 0 && len(keys) > 0 && b.out.nodes[direct.id].typ == nodeMe && b.definesHandler(name) {
+	if bh.tellDepth > 0 && b.out.nodes[direct.id].typ == nodeMe && (len(keys) > 0 && b.definesHandler(name) || noDirectCommand(name)) {
 		// In a tell, a command goes to the target unless written with my:
 		// my (offset of x in y).
 		call := b.node(nodeLine, b.node(nodeCall, b.keyRef(name), b.ref(), labels))
@@ -250,6 +250,20 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 		return id, nil
 	}
 	return b.node(nodeCall, b.keyRef(name), directID, labels), nil
+}
+
+// noDirectCommands holds the Standard Additions commands that take no
+// direct parameter, so me sent to one in a tell is its target: my (current date).
+var noDirectCommands = map[string]bool{
+	"sysoppcb": true, "sysochcl": true, "sysostdf": true, "sysonwfl": true,
+	"sysostfl": true, "sysochra": true, "sysochur": true, "earslvol": true,
+	"sysooffs": true, "JonsgClp": true, "JonsiClp": true, "sysocpls": true,
+	"misccurd": true, "sysogtvl": true, "sysosigt": true, "sysoGMT ": true,
+}
+
+func noDirectCommand(name fasValue) bool {
+	c, ok := name.(fasCode)
+	return ok && noDirectCommands[c.code]
 }
 
 // definesHandler reports whether name is a handler of the script: an
