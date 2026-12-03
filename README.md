@@ -1,6 +1,6 @@
 # scriptview
 
-scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
+scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, Automator workflows, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
 
 ## Install
 
@@ -18,7 +18,7 @@ go install github.com/trypsynth/scriptview/cmd/scriptview@latest
 scriptview MyScript.scpt
 ```
 
-This prints the script's source. It's the same as `scriptview decompile MyScript.scpt`. The same works for a stack or a project.
+This prints the script's source. It's the same as `scriptview decompile MyScript.scpt`. The same works for a workflow, a stack, or a project.
 
 Other commands:
 
@@ -31,11 +31,11 @@ Other commands:
 
 ### Folders and disk images
 
-Give scriptview a folder, and it finds every script, stack, and project inside, at any depth, whatever the files are named. It prints each one after a line with its path, such as `==> Old Disk/Scripts/Backup <==`. Other files are passed over. You can give it several files and folders at once.
+Give scriptview a folder, and it finds every script, workflow, stack, and project inside, at any depth, whatever the files are named. It prints each one after a line with its path, such as `==> Old Disk/Scripts/Backup <==`. Other files are passed over. You can give it several files and folders at once.
 
 A classic Mac disk image works the same way: scriptview reads HFS and HFS+ volumes, the formats of Mac floppies, hard disks, and CDs, so you can read the scripts, stacks, and projects on an old disk without a Mac or an emulator. It takes bare images (`.dsk`, `.hda`, and `.toast` files), CDs and hard disks with a partition map, including Mac and PC hybrid `.iso` files, Disk Copy 4.2 and 6 images (`.img` and `.smi`), `.dmg` images with HFS+ volumes, and any of these in a MacBinary file. A Disk Copy 6 image needs its resource fork, as on a Mac or in a MacBinary file. It finds files' resource forks on the image, and opens images that it finds inside an image or a folder.
 
-To keep the results, add `-o` and a folder. scriptview writes one file for each script, stack, or project, in the same layout as the input: `Old Disk/Scripts/Backup.scpt` becomes `Backup.applescript`, a stack's scripts go in a `.hypertalk` file, and a project's in a `.supertalk` file. Characters that Windows doesn't allow in file names, such as `:`, become `_`.
+To keep the results, add `-o` and a folder. scriptview writes one file for each script, workflow, stack, or project, in the same layout as the input: `Old Disk/Scripts/Backup.scpt` becomes `Backup.applescript`, a workflow's actions and scripts go in a `.txt` file, a stack's scripts in a `.hypertalk` file, and a project's in a `.supertalk` file. Characters that Windows doesn't allow in file names, such as `:`, become `_`.
 
 ```sh
 scriptview -o decompiled "Old Disk"
@@ -92,6 +92,26 @@ To test this, the decompiled source is compiled again, and the new bytecode is c
 - Run-only scripts from the AppleScript 1.0 beta (`FasdUAS 0.95`) print nothing, because the beta's bytecode isn't decoded.
 - A value that was worked out when the script was compiled can't be turned back into the code that made it. For example, `property lib : load script …` comes out as the loaded script itself.
 
+## Automator workflows
+
+Give scriptview an Automator workflow (`.workflow`) or an application that Automator made (`.app`), and it lists the workflow's actions, in order. Under each Run AppleScript, Run JavaScript, and Run Shell Script action, it prints the script. For a shell script it also gives the shell and how the script takes its input. Automator keeps these scripts as plain text, so they print exactly as their authors wrote them.
+
+```
+-- Automator Quick Action
+
+-- 1. Get Specified Finder Items
+
+-- 2. Run Shell Script (shell: /bin/zsh, pass input: as arguments)
+for f in "$@"
+do
+	echo "$f"
+done
+```
+
+Action names print in the language of the Mac that saved the workflow, such as `AppleScript ausführen`.
+
+scriptview was tested on 2,344 workflows from 1,193 public GitHub repositories, and its listings all match a separate reading of the same files. See [Automator workflow format](docs/automator/format.md).
+
 ## HyperCard stacks
 
 Give scriptview a HyperCard stack, from HyperCard 1.x or 2.x, and it prints every script in it: the stack's, each background's and card's, and each button's and field's. A comment before each script names its object the way HyperTalk refers to it, such as `-- background button "Next" of background "Main"`. HyperCard stores scripts without indentation, so scriptview indents them the way HyperCard's script editor does. When the stack's resource fork is there, the output starts with the names of the stack's external commands and functions (XCMDs and XFCNs), which its scripts call.
@@ -121,6 +141,7 @@ A compiled script is a serialized graph of objects. It holds a syntax tree, with
 The code is in `internal`:
 
 - `scpt` reads compiled AppleScript and JavaScript for Automation scripts.
+- `automator` reads Automator workflows.
 - `classic` reads the files of classic Mac OS: resource forks, and the AppleSingle, AppleDouble, MacBinary, and BinHex wrappers that carry them on other systems.
 - `hypercard` reads HyperCard stacks: their scripts, buttons, fields, and field text.
 - `supercard` reads SuperCard projects: their scripts and field text.
@@ -136,7 +157,7 @@ Inside `scpt`:
 
 ## Notes
 
-The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
+The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For Automator: where a workflow keeps its actions and scripts. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
 
 ## Tests
 

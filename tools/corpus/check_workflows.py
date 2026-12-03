@@ -20,7 +20,7 @@ def unhide(v):
     return v
 sv, D = sys.argv[1], sys.argv[2]
 KINDS = {'workflow': 'Workflow', 'application': 'Application', 'servicesmenu': 'Quick Action', 'quickaction': 'Quick Action',
-         'folderaction': 'Folder Action', 'printplugin': 'Print Plugin', 'imagecaptureplugin': 'Image Capture Plugin',
+         'folderaction': 'Folder Action', 'printplugin': 'Print Plugin', 'imagecaptureplugin': 'Image Capture Plugin', 'imagecapture': 'Image Capture Plugin',
          'calendaralarm': 'Calendar Alarm', 'icalalarm': 'Calendar Alarm', 'dictation': 'Dictation Command'}
 def expected(p):
     t = (p.get('workflowMetaData') or {}).get('workflowTypeIdentifier') or ''

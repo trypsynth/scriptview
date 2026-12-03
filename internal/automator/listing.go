@@ -16,6 +16,7 @@ var kindNames = map[string]string{
 	"com.apple.automator.folderaction":       "Folder Action",
 	"com.apple.automator.printplugin":        "Print Plugin",
 	"com.apple.automator.imagecaptureplugin": "Image Capture Plugin",
+	"com.apple.automator.imagecapture":       "Image Capture Plugin",
 	"com.apple.automator.calendaralarm":      "Calendar Alarm",
 	"com.apple.automator.icalalarm":          "Calendar Alarm",
 	"com.apple.automator.dictation":          "Dictation Command",
