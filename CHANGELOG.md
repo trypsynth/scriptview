@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A CR LF inside a string prints as `\r` and a line break, which compiles back to the same string. With `--macos`, it prints as two line breaks, as `osadecompile` prints it.
+
 ### Fixed
 
 Run-only scripts print correctly in more cases:

@@ -133,11 +133,16 @@ func aliasTag(rec []byte, tag nodeID) ([]byte, bool) {
 
 // quoteAS renders s as an AppleScript string literal. Only backslash and
 // double quote are escaped; tabs and newlines stay literal, as Script Editor
-// prints them.
+// prints them. A CR is a line break too, so CR LF is two, as Script Editor
+// shows it; but scriptview's own output writes the CR of a CR LF as \r,
+// which compiles back to the same text.
 func quoteAS(s string) string {
-	s = strings.ReplaceAll(s, "\r", "\n") // CR LF is two line breaks, as Script Editor shows it
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
+	if macOS == 0 {
+		s = strings.ReplaceAll(s, "\r\n", `\r`+"\n")
+	}
+	s = strings.ReplaceAll(s, "\r", "\n")
 	s = strings.ReplaceAll(s, contMarkByte, "") // cannot occur in real text
 	return `"` + s + `"`
 }
