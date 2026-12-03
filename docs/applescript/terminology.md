@@ -49,10 +49,24 @@ These rules decide whether a name needs pipes:
 
 - Only the innermost app counts. Inside `tell application "Finder"` inside `tell application "System Events"`, a variable named like a System Events property doesn't need pipes. This is true even when the inner app isn't installed and has no dictionary.
 - Inside a command's arguments, that command's parameter labels count too. In `display alert "a" message (|message| of r)`, the variable needs pipes, because `message` is a label of `display alert`. In `display dialog (message of r)`, it doesn't.
-- Inside an app's `tell` block, `type`, `specifier`, and `any` need pipes, as in `r's |type|`, although no dictionary has a term with those names. They're value types in the app's scripting definition: the Cocoa standard suite declares parameters with `type="type"` and `type="specifier"`. Outside a `tell` block, `r's type` is fine. An app with no dictionary doesn't count.
+- Inside the `tell` block of an app whose dictionary is an `.sdef` file, `type`, `specifier`, `location specifier`, `any`, and `rectangle` are terms, so a variable with one of those names needs pipes, as in `r's |type|`. See [The sdef format's types](#the-sdef-formats-types). Outside such a block, `r's type` is fine.
 - Standard Additions terms count only when Standard Additions is loaded. A script with `use` statements but no `use scripting additions` doesn't load it.
 - Words from a few old suites don't need pipes: QuickDraw Graphics (`pixel`, `oval`, `polygon`), Table, and Macintosh Connectivity. AppleScript's dictionary still lists these suites, but nothing switches them on, so the compiler doesn't treat their words as terms.
 - The old Type Names suite (`point`, `fixed`, `menu`, `null`, `rotation`, `fixed point`, and more) is switched on by Standard Additions. Standard Additions has an old `aete` resource next to its `.sdef` file, and that `aete` names the suite `tpnm`. Inside Macintosh says that naming a standard suite in an `aete` turns on the whole suite from AppleScript's `aeut`. So these words need pipes when Standard Additions is loaded, and don't when it isn't. Without Standard Additions, `fixed point` is a syntax error.
+
+## The sdef format's types
+
+An `.sdef` file names the types of values with words such as `type` and `specifier`. When an app keeps its dictionary in an `.sdef` file, which its `Info.plist` names with the `OSAScriptingDefinition` key, AppleScript makes these words terms of the app, though no element of the file defines them:
+
+| Code | AppleScript's name | In the app |
+| --- | --- | --- |
+| `type` | `type class` | `type` |
+| `obj ` | `reference` | `specifier` |
+| `insl` | `location reference` | `location specifier` |
+| `****` | `anything` | `any` |
+| `qdrt` | `bounding rectangle` | `rectangle` |
+
+So inside `tell application "Calendar"`, the code `type` prints as `type`, and outside it as `type class`. Apps with an older dictionary, such as TextEdit, Preview, and Script Editor, which have a `.scriptSuite` file or none, don't get these names. An app's own term for one of these codes wins. `genterms` adds the names for each app whose `Info.plist` has the key. It couldn't check Font Book and System Preferences on macOS 12, so those have none.
 
 ## Spelling
 

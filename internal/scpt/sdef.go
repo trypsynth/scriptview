@@ -69,6 +69,19 @@ func SdefTerms(data []byte, app bool) ([]SdefTerm, error) {
 	return out, nil
 }
 
+// SdefTypeNames are the names that AppleScript gives the codes of the sdef
+// format's own types, such as type and specifier, in an application whose
+// dictionary is an .sdef file. Elsewhere these codes print with AppleScript's
+// names: type class, reference, location reference, anything, and bounding
+// rectangle. An application's own term for one of the codes wins.
+var SdefTypeNames = []SdefTerm{
+	{Kind: "c", Code: "type", Name: "type"},
+	{Kind: "c", Code: "obj ", Name: "specifier"},
+	{Kind: "c", Code: "insl", Name: "location specifier"},
+	{Kind: "c", Code: "****", Name: "any"},
+	{Kind: "c", Code: "qdrt", Name: "rectangle"},
+}
+
 var (
 	includeRE  = regexp.MustCompile(`<xi:include\s+href="file://(?:localhost)?([^"]+)"[^>]*/>`)
 	dictBodyRE = regexp.MustCompile(`(?s)<dictionary[^>]*>(.*)</dictionary>`)

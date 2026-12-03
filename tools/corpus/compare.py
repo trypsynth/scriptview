@@ -8,7 +8,7 @@ Usage (macOS only):
     SCRIPTVIEW=/tmp/sv python3 tools/corpus/compare.py /tmp/list.txt [--passlist out.txt]
 
 Each file is decompiled by both tools; outputs are compared after dropping
-blank lines and trailing whitespace. Differences are written as unified
+trailing whitespace, on each line and at the end. Differences are written as unified
 diffs to $CORPUS_DIR/diffs (default /tmp/scriptview-corpus), and
 osadecompile's output is cached in $CORPUS_DIR/osacache so reruns are fast.
 Files that are plain text rather than compiled scripts are counted
@@ -23,7 +23,7 @@ shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
 def norm(s):
     if os.environ.get('LENIENT'): s=re.sub(r'\s*¬\n\s*', ' ', s)
     s=re.sub(r'([{\[]) +', r'\1', s)
-    return [l.rstrip() for l in s.split('\n') if l.strip()]
+    return [l.rstrip() for l in s.rstrip().split('\n')]
 def expected(f):
     st=os.stat(f)
     key=hashlib.md5(f'{f}|{st.st_size}|{st.st_mtime}'.encode()).hexdigest()

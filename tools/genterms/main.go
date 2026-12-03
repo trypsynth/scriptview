@@ -163,6 +163,12 @@ func main() {
 		for _, t := range sdefTerms {
 			add(term{src.scope, t.Kind, t.Code, t.Name, t.Plural, t.Hidden})
 		}
+		if src.scope != "" && src.scope != "CocoaStandard" && nativeSdef(src.path) {
+			source = -1 - i // after the dictionary, which wins
+			for _, t := range scpt.SdefTypeNames {
+				add(term{src.scope, t.Kind, t.Code, t.Name, t.Plural, t.Hidden})
+			}
+		}
 	}
 
 	// AppleScript's own built-in terminology, from its aeut resource.
@@ -266,6 +272,15 @@ func withSystemApps(srcs []struct{ scope, path string }) []struct{ scope, path s
 		srcs = append(srcs, struct{ scope, path string }{name, path})
 	}
 	return srcs
+}
+
+// nativeSdef reports whether the application at path keeps its dictionary
+// in an .sdef file, which its Info.plist names: AppleScript then names the
+// sdef format's types, such as type, as the format does.
+func nativeSdef(path string) bool {
+	out, err := exec.Command("plutil", "-extract", "OSAScriptingDefinition", "raw", "-o", "-",
+		path+"/Contents/Info.plist").Output()
+	return err == nil && strings.TrimSpace(string(out)) != ""
 }
 
 func readSdef(path string) ([]byte, error) {

@@ -6159,6 +6159,136 @@ http://	p	sact	SOAPAction
 	n	Wireless Diagnostics	Wireless Diagnostics
 	n	iOS App Installer	iOS App Installer
 	n	Safari	Safari
+Finder	c	type	type
+Finder	c	obj 	specifier
+Finder	c	insl	location specifier
+Finder	c	****	any
+Finder	c	qdrt	rectangle
+System Events	c	type	type
+System Events	c	obj 	specifier
+System Events	c	insl	location specifier
+System Events	c	****	any
+System Events	c	qdrt	rectangle
+Image Events	c	type	type
+Image Events	c	obj 	specifier
+Image Events	c	insl	location specifier
+Image Events	c	****	any
+Image Events	c	qdrt	rectangle
+Folder Actions Setup	c	type	type
+Folder Actions Setup	c	obj 	specifier
+Folder Actions Setup	c	insl	location specifier
+Folder Actions Setup	c	****	any
+Folder Actions Setup	c	qdrt	rectangle
+Shortcuts Events	c	type	type
+Shortcuts Events	c	obj 	specifier
+Shortcuts Events	c	insl	location specifier
+Shortcuts Events	c	****	any
+Shortcuts Events	c	qdrt	rectangle
+VoiceOver	c	type	type
+VoiceOver	c	obj 	specifier
+VoiceOver	c	insl	location specifier
+VoiceOver	c	****	any
+VoiceOver	c	qdrt	rectangle
+Terminal	c	type	type
+Terminal	c	obj 	specifier
+Terminal	c	insl	location specifier
+Terminal	c	****	any
+Terminal	c	qdrt	rectangle
+System Settings	c	type	type		13,14,15,26,27
+System Settings	c	obj 	specifier		13,14,15,26,27
+System Settings	c	insl	location specifier		13,14,15,26,27
+System Settings	c	****	any		13,14,15,26,27
+System Settings	c	qdrt	rectangle		13,14,15,26,27
+Safari	c	type	type
+Safari	c	obj 	specifier
+Safari	c	insl	location specifier
+Safari	c	****	any
+Safari	c	qdrt	rectangle
+Mail	c	type	type
+Mail	c	obj 	specifier
+Mail	c	insl	location specifier
+Mail	c	****	any
+Mail	c	qdrt	rectangle
+Music	c	type	type
+Music	c	obj 	specifier
+Music	c	insl	location specifier
+Music	c	****	any
+Music	c	qdrt	rectangle
+TV	c	type	type
+TV	c	obj 	specifier
+TV	c	insl	location specifier
+TV	c	****	any
+TV	c	qdrt	rectangle
+Calendar	c	type	type
+Calendar	c	obj 	specifier
+Calendar	c	insl	location specifier
+Calendar	c	****	any
+Calendar	c	qdrt	rectangle
+Notes	c	type	type
+Notes	c	obj 	specifier
+Notes	c	insl	location specifier
+Notes	c	****	any
+Notes	c	qdrt	rectangle
+Reminders	c	type	type
+Reminders	c	obj 	specifier
+Reminders	c	insl	location specifier
+Reminders	c	****	any
+Reminders	c	qdrt	rectangle
+Messages	c	type	type
+Messages	c	obj 	specifier
+Messages	c	insl	location specifier
+Messages	c	****	any
+Messages	c	qdrt	rectangle
+Contacts	c	type	type
+Contacts	c	obj 	specifier
+Contacts	c	insl	location specifier
+Contacts	c	****	any
+Contacts	c	qdrt	rectangle
+Photos	c	type	type
+Photos	c	obj 	specifier
+Photos	c	insl	location specifier
+Photos	c	****	any
+Photos	c	qdrt	rectangle
+QuickTime Player	c	type	type
+QuickTime Player	c	obj 	specifier
+QuickTime Player	c	insl	location specifier
+QuickTime Player	c	****	any
+QuickTime Player	c	qdrt	rectangle
+Console	c	type	type
+Console	c	obj 	specifier
+Console	c	insl	location specifier
+Console	c	****	any
+Console	c	qdrt	rectangle
+Xcode	c	type	type		27
+Xcode	c	obj 	specifier		27
+Xcode	c	insl	location specifier		27
+Xcode	c	****	any		27
+Xcode	c	qdrt	rectangle		27
+Shortcuts	c	type	type
+Shortcuts	c	obj 	specifier
+Shortcuts	c	insl	location specifier
+Shortcuts	c	****	any
+Shortcuts	c	qdrt	rectangle
+Bluetooth File Exchange	c	type	type
+Bluetooth File Exchange	c	obj 	specifier
+Bluetooth File Exchange	c	insl	location specifier
+Bluetooth File Exchange	c	****	any
+Bluetooth File Exchange	c	qdrt	rectangle
+Screen Sharing	c	type	type
+Screen Sharing	c	obj 	specifier
+Screen Sharing	c	insl	location specifier
+Screen Sharing	c	****	any
+Screen Sharing	c	qdrt	rectangle
+AppleScript Utility	c	type	type
+AppleScript Utility	c	obj 	specifier
+AppleScript Utility	c	insl	location specifier
+AppleScript Utility	c	****	any
+AppleScript Utility	c	qdrt	rectangle
+FolderActionsDispatcher	c	type	type
+FolderActionsDispatcher	c	obj 	specifier
+FolderActionsDispatcher	c	insl	location specifier
+FolderActionsDispatcher	c	****	any
+FolderActionsDispatcher	c	qdrt	rectangle
 System Settings	b	sprf	System Settings		13,14,15,26
 	n	Boot Camp Assistant	Boot Camp Assistant		12,13,14,15,26
 	n	AirPort Base Station Agent	AirPort Base Station Agent		12,13,14,15,26

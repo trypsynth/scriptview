@@ -128,10 +128,19 @@ func (dc *decompState) usesWithoutAdditions() bool {
 }
 
 // usedApps returns the applications that `use` statements name.
+//
+// A use statement inside a script object imports its terms only there: see
+// scriptUses.
 func (dc *decompState) usedApps() []string {
+	inner := map[nodeID]bool{}
+	for _, id := range dc.nodeOrder {
+		if n := dc.nodes[id]; n.typ == nodeScript {
+			dc.walkNodes(child(n, 1), inner)
+		}
+	}
 	var apps []string
 	for _, id := range dc.nodeOrder {
-		if n := dc.nodes[id]; n.typ == nodeUse {
+		if n := dc.nodes[id]; n.typ == nodeUse && !inner[id] {
 			if app := dc.appOf(child(n, 1)); app != "" {
 				apps = append(apps, app)
 			}
@@ -140,10 +149,46 @@ func (dc *decompState) usedApps() []string {
 	return apps
 }
 
-// sdefTypeWords are value types that scripting definitions name (the Cocoa
-// standard suite's type="type"). They are reserved inside an application's
-// tell block, though no term spells them.
-var sdefTypeWords = map[string]bool{"type": true, "specifier": true, "any": true}
+// scriptUses returns the applications that use statements import in the
+// script object whose body is body, outside the script objects it holds.
+func (dc *decompState) scriptUses(body nodeID) []string {
+	var apps []string
+	dc.walkTree(body, map[nodeID]bool{}, func(id nodeID, n nodeRec) bool {
+		if n.typ == nodeUse {
+			if app := dc.appOf(child(n, 1)); app != "" {
+				apps = append(apps, app)
+			}
+		}
+		return id == body || n.typ != nodeScript
+	})
+	return apps
+}
+
+// walkNodes adds id and every node below it to seen.
+func (dc *decompState) walkNodes(id nodeID, seen map[nodeID]bool) {
+	dc.walkTree(id, seen, func(nodeID, nodeRec) bool { return true })
+}
+
+// walkTree calls visit for id and the nodes below it, through lists too,
+// once each; it stops below a node for which visit returns false.
+func (dc *decompState) walkTree(id nodeID, seen map[nodeID]bool, visit func(nodeID, nodeRec) bool) {
+	if id <= 0 || seen[id] {
+		return
+	}
+	seen[id] = true
+	var below []nodeID
+	if n, ok := dc.nodes[id]; ok {
+		if !visit(id, n) {
+			return
+		}
+		below = n.children
+	} else if entry, ok := dc.paramMap[id]; ok {
+		below = entry
+	}
+	for _, c := range below {
+		dc.walkTree(c, seen, visit)
+	}
+}
 
 // isTermWord reports whether a user identifier spells a term in scope, so
 // that it must be written |piped| to stay an identifier.
@@ -157,9 +202,6 @@ func (dc *decompState) isTermWord(name string) bool {
 	var app *dict
 	if len(dc.scopes) > 0 {
 		app = dc.scopeDict(dc.scopes[len(dc.scopes)-1])
-	}
-	if app != nil && sdefTypeWords[lower] {
-		return true // tell application "Safari" to get r's |type|
 	}
 	for _, d := range dc.inScope() {
 		if d != coreDict && d != builtinDict && d != dc.dictSet()[""] && d != dc.dictSet()["AppleScript"] && d != app {

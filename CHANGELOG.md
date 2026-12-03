@@ -15,6 +15,10 @@
 
 ### Fixed
 
+- Inside a `tell` block of an app with an `.sdef` dictionary, such as Calendar or Finder, `type`, `specifier`, `location specifier`, `any`, and `rectangle` print as the app names them, not as `type class`, `reference`, and so on. A variable with one of these names gets pipes there, and doesn't inside TextEdit, Preview, or Script Editor.
+- A `use application` statement inside a script object imports the app's terms only inside that script object. Before, it applied to the whole script.
+- A CR LF line ending inside a comment or a string prints as two line breaks, as Script Editor shows it. Before, it printed as one, which removed a blank line.
+
 Run-only scripts print correctly in more cases:
 
 - `whose` clauses inside `a reference to`, and lists of `it`.

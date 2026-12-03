@@ -1,6 +1,9 @@
 package scpt
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // topLevelStmts finds top-level statements (not inside handler bodies).
 func (dc *decompState) topLevelStmts(handlerBodyIDs map[nodeID]bool) []string {
@@ -370,6 +373,11 @@ func (dc *decompState) scriptStmt(n nodeRec, depth int) []string {
 		head += " " + dc.name(nm)
 	}
 	out := []string{dc.hdr(indent+head, child(n, 1))}
+	if uses := dc.scriptUses(child(n, 1)); len(uses) > 0 {
+		saved := dc.scopes
+		dc.scopes = append(slices.Clone(dc.scopes), uses...)
+		defer func() { dc.scopes = saved }()
+	}
 	out = append(out, dc.body(child(n, 1), depth+1)...)
 	return append(out, indent+"end script")
 }
@@ -488,7 +496,7 @@ func (dc *decompState) comment(n nodeRec) string {
 		}
 		return ""
 	}
-	c = strings.ReplaceAll(strings.ReplaceAll(c, "\r\n", "\n"), "\r", "\n")
+	c = strings.ReplaceAll(c, "\r", "\n") // CR LF is two line breaks, as Script Editor shows it
 	switch kind {
 	case commentHash, commentHeaderHash:
 		return "#" + c

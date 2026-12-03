@@ -28,7 +28,7 @@ These scripts belong to their authors, so they aren't in the repository. `tools/
 
 ### Comparing with osadecompile
 
-`tools/corpus/compare.py` runs both tools on a list of files and saves a diff for each file that doesn't match. The approach is to fix the most common difference, run the comparison again, and repeat. The GitHub set is the most useful, because it has scripts from old compilers, scripts that use Objective-C, and every kind of odd formatting.
+`tools/corpus/compare.py` runs both tools on a list of files and saves a diff for each file that doesn't match. It ignores trailing whitespace, but not blank lines: a blank line too many is how scriptview once printed a CR LF in a comment. The approach is to fix the most common difference, run the comparison again, and repeat. The GitHub set is the most useful, because it has scripts from old compilers, scripts that use Objective-C, and every kind of odd formatting.
 
 ### Round trips
 
@@ -51,10 +51,12 @@ A round trip also needs a full run after each change, not only a run of the fail
 
 ### Results
 
-The latest results, on macOS 26.5:
+The latest results, on macOS 27.2, with `--macos 27`:
 
 - macOS scripts: all 163 match `osadecompile`, and all 163 give the same bytecode in a round trip.
-- GitHub: 11,939 of 12,222 give the same bytecode in a round trip, on macOS 27. Of the 283 that don't, 200 don't compile on the test Mac.
+- GitHub: 11,893 of 12,222 give the same bytecode in a round trip. Of the 329 that don't, 194 don't compile on the test Mac.
+
+Without `--macos`, 11,831 give the same bytecode. The rest of the difference is by design: scriptview keeps an old app name, such as `Address Book`, which the compiler on macOS 27 changes to `Contacts`, and names Font Book's terms, which macOS 27 can't compile.
 
 ### Versions of macOS
 
@@ -64,16 +66,15 @@ The results, with `--macos` and each version, of 12,107 scripts:
 
 | Version | Match |
 | --- | --- |
-| 12.5 | 12,095 |
-| 13.7, 14.8, 15.7, 26.6 | 12,098 |
-| 27.2 | 12,073 |
+| 12.5 | 12,096 |
+| 13.7, 14.8, 15.7, 26.6 | 12,099 |
+| 27.2 | 12,074 |
 
 The differences between the versions come from the apps that they ship and from a few changes to dictionaries and date formats. See [Applications](applications.md#versions). The printer itself is the same on all of them. On macOS 27, the test Mac had Xcode and other apps installed, which a new install lacks.
 
 Most of the remaining differences have causes outside scriptview:
 
 - Scripts for apps that aren't installed. `osadecompile` names their terms from the app's dictionary, and scriptview prints raw codes, or the other way around for an app that scriptview knows. In the round trip, some of these scripts don't compile without the app, or compile a raw code to something else. Some need access that macOS denies the compiler, or name a remote machine that it tries to reach.
-- Dictionaries that give one code two names in different classes. Calendar's `ID  ` is `calendarIdentifier` for a calendar and `uid` for an event, and scriptview's term table keeps one name per code.
 - Scripts compiled by old versions of AppleScript, whose code the current compiler writes differently: an extra `GetResult` at the end of a script, or `time string of (current date)` as two references.
 - `do shell script ("x" as string)`, where `osadecompile` drops parentheses that the script needs. See [Output quirks](quirks.md).
 

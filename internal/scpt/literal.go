@@ -135,7 +135,7 @@ func aliasTag(rec []byte, tag nodeID) ([]byte, bool) {
 // double quote are escaped; tabs and newlines stay literal, as Script Editor
 // prints them.
 func quoteAS(s string) string {
-	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n") // CR LF is two line breaks, as Script Editor shows it
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	s = strings.ReplaceAll(s, contMarkByte, "") // cannot occur in real text

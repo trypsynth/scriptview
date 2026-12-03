@@ -43,15 +43,13 @@ func TestDecompileGolden(t *testing.T) {
 // source may contain but the bytecode does not record.
 var openSpace = regexp.MustCompile(`([{\[]) +`)
 
-// normalize drops blank lines and trailing whitespace and trims spaces after
-// "{"/"["; neither is recoverable from the bytecode.
+// normalize drops trailing whitespace, on each line and at the end, and
+// trims spaces after "{"/"[", which the file doesn't record.
 func normalize(s string) string {
 	s = openSpace.ReplaceAllString(s, "$1")
 	var out []string
-	for line := range strings.SplitSeq(s, "\n") {
-		if line = strings.TrimRight(line, " \t"); line != "" {
-			out = append(out, line)
-		}
+	for line := range strings.SplitSeq(strings.TrimRight(s, " \t\n"), "\n") {
+		out = append(out, strings.TrimRight(line, " \t"))
 	}
 	return strings.Join(out, "\n")
 }
