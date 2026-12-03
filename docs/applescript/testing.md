@@ -60,7 +60,7 @@ Without `--macos`, about 60 fewer give the same bytecode. The rest of the differ
 
 ### Versions of macOS
 
-`osadecompile` prints some scripts differently on different versions of macOS. `tools/corpus/versions.py` runs `osadecompile` and `osacompile` on the GitHub set in virtual machines, with Cirrus Labs' images of macOS 12 to 26 and tart, and saves the output of each version. `osacapture` does the same on the Mac it runs on. With the outputs saved, a comparison with any version needs no virtual machine. On Apple silicon, macOS 12 is the oldest version that runs in a virtual machine.
+`osadecompile` prints some scripts differently on different versions of macOS. `tools/corpus/versions.py` runs `osadecompile` and `osacompile` on the GitHub set in virtual machines, with Cirrus Labs' images of macOS 12 to 26 and tart, and saves the output of each version. `osacapture` does the same on the Mac it runs on. With the outputs saved, a comparison with any version needs no virtual machine: `tools/corpus/compare_versions.py` runs scriptview with `--macos` and each version, and compares its output with that version's. On Apple silicon, macOS 12 is the oldest version that runs in a virtual machine.
 
 The results, with `--macos` and each version, of 12,107 scripts:
 
