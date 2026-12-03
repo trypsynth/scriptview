@@ -405,7 +405,28 @@ func (dc *decompState) setStmt(n nodeRec, depth int) []string {
 	if len(n.children) < 2 {
 		return indentedLine(depth, "-- set (incomplete)")
 	}
-	return indentedLine(depth, "set "+dc.expr(n.children[1])+" to "+dc.stmtExpr(n.children[0]))
+	value := dc.stmtExpr(n.children[0])
+	if dc.fromBytecode && dc.joinsTo(value) {
+		value = "(" + value + ")" // set x to (header of y), where to header is a term
+	}
+	return indentedLine(depth, "set "+dc.expr(n.children[1])+" to "+value)
+}
+
+// joinsTo reports whether "to " and the start of value spell a term in scope.
+func (dc *decompState) joinsTo(value string) bool {
+	for _, d := range dc.inScope() {
+		if d == nil {
+			continue
+		}
+		for _, m := range []map[string]string{d.enums, d.classes, d.props} {
+			for _, name := range m {
+				if rest, ok := strings.CutPrefix(name, "to "); ok && (value == rest || strings.HasPrefix(value, rest+" ")) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // copyStmt prints a copy statement: [src, dst].

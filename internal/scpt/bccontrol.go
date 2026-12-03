@@ -393,6 +393,32 @@ func (bh *bcHandler) foldDestructuring(stmts []nodeID) []nodeID {
 	return stmts
 }
 
+// outerPattern reports whether stmts set parts of x and then leave x as a
+// value: the rest of an outer pattern, so a one-item inner pattern is one
+// too: set {{a}, {b}} to x.
+func (bh *bcHandler) outerPattern(stmts []nodeID, x nodeID) bool {
+	for _, stmt := range stmts {
+		if bh.isValue(stmt, x) {
+			return true
+		}
+		set := bh.b.out.nodes[child0(bh.b.out.nodes[stmt])]
+		if (set.typ != nodeSet && set.typ != nodeCopy) || len(set.children) != 2 || !bh.partOf(set.children[0], x) {
+			return false
+		}
+	}
+	return false
+}
+
+// partOf reports whether ref is an element of x at any depth.
+func (bh *bcHandler) partOf(ref, x nodeID) bool {
+	for n := bh.b.out.nodes[ref]; n.typ == nodeOf && len(n.children) == 2; n = bh.b.out.nodes[n.children[1]] {
+		if n.children[1] == x {
+			return true
+		}
+	}
+	return false
+}
+
 func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 	b := bh.b
 	// itemOf returns (k, x) when stmt is `set target to item k of x`.
@@ -471,7 +497,7 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 		inner := xn.typ == nodeOf && len(xn.children) == 2 && b.out.nodes[xn.children[0]].typ == nodeIndex
 		// With one target, only the leftover value tells set {a} to x from
 		// set a to item 1 of x.
-		if len(targets) == 0 || !leftover && (!inner || len(targets) < 2) {
+		if len(targets) == 0 || !leftover && (!inner || len(targets) < 2 && !bh.outerPattern(stmts[j:], xn.children[1])) {
 			out = append(out, stmts[i])
 			continue
 		}
