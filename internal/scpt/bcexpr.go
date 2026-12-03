@@ -66,8 +66,8 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 		return 0, err
 	}
 	if container.gotten {
-		if cn := b.out.nodes[container.id]; cn.typ == nodeOf || cn.typ == nodeProp || cn.typ == nodeWhose {
-			container.id = b.node(nodeGet, container.id) // item 1 of (get selection), (get x whose …)
+		if cn := b.out.nodes[container.id]; isReference(cn) {
+			container.id = b.node(nodeGet, container.id) // item 1 of (get selection), (get x whose …), name of (get item 1)
 		}
 	}
 	var part nodeID
@@ -246,7 +246,18 @@ func (bh *bcHandler) messageSend(in instr, stack *[]stackVal) (nodeID, error) {
 	if len(keys) > 0 {
 		labels = b.cells(keys, values)
 	}
-	if bh.tellDepth > 0 && b.out.nodes[direct.id].typ == nodeMe && (len(keys) > 0 && b.definesHandler(name) || noDirectCommand(name)) {
+	if bh.myDepth != 0 && bh.myDepth == len(*stack)+1 && !direct.it && !(b.out.nodes[direct.id].typ == nodeMe && noDirectCommand(name)) {
+		// my (display dialog "a"): me pushed and dropped before the
+		// command's own parameters.
+		bh.myDepth = 0
+		call := b.node(nodeLine, b.node(nodeCall, b.keyRef(name), directID, labels))
+		b.out.nodes[call] = nodeRec{typ: nodeLine, flags: flagParens, children: b.out.nodes[call].children}
+		me := b.node(nodeMe)
+		id := b.node(nodeOf, call, me)
+		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagAltSyntax, children: []nodeID{call, me}}
+		return id, nil
+	}
+	if b.out.nodes[direct.id].typ == nodeMe && (bh.tellDepth > 0 && len(keys) > 0 && b.definesHandler(name) || noDirectCommand(name) && (bh.tellDepth > 0 || !bh.inContinue)) {
 		// In a tell, a command goes to the target unless written with my:
 		// my (offset of x in y).
 		call := b.node(nodeLine, b.node(nodeCall, b.keyRef(name), b.ref(), labels))

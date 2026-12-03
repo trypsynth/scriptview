@@ -99,17 +99,26 @@ func (bh *bcHandler) tellStmt(pc int, stack *[]stackVal) (nodeID, int, bool, err
 		return 0, 0, false, err
 	}
 	var value nodeID
+	// return offset of a in b, in a script that uses frameworks: the
+	// compiler's own tell to current application ends right before the
+	// Return, which takes its value. A bare return pushes undefined first.
+	// The handler's closing Return takes none: an explicit return has a
+	// Return of its own before it.
+	consumed := j+1 < len(bh.prog) && consumesValue(bh.prog[j+1].name)
+	if j+1 < len(bh.prog) && bh.prog[j+1].name == "Return" {
+		consumed = bh.prog[j+1].off+bh.prog[j+1].size != len(bh.h.code)
+	}
 	// A last statement of just `it`: StoreResult PushIt EndTell.
 	lastIt := j-2 > pc && bh.prog[j-1].name == "PushIt" && bh.prog[j-2].name == "StoreResult"
 	for _, v := range rest {
 		if !v.undefined && !v.assigned && (!v.it || lastIt) {
 			value = v.id
-			if len(stmts) > 0 || j+1 >= len(bh.prog) || !consumesValue(bh.prog[j+1].name) {
+			if len(stmts) > 0 || !consumed {
 				value = b.stmtValue(v)
 			}
 		}
 	}
-	if value != 0 && len(stmts) == 0 && j+1 < len(bh.prog) && consumesValue(bh.prog[j+1].name) {
+	if value != 0 && len(stmts) == 0 && consumed {
 		if bh.isCurrentApp(target.id) {
 			// The compiler wraps some Standard Additions calls in scripts
 			// that use frameworks in a tell to current application of its

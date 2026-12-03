@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+Run-only scripts print correctly in more cases:
+
+- `return` of a Standard Additions command, such as `return offset of a in b`, in a script with `use` statements. Before, the value was lost and the script printed a bare `return`.
+- `property parent : class "NSObject"`, which AppleScriptObjC apps use. Before, it was left out.
+- `my (display dialog "a")` and other commands sent to `me` with a direct parameter, and `my (current date)` outside a `tell` block. Before, the first lost its `my`, and the second printed `current date me`, which doesn't compile.
+- A global named like a term, such as `global selection` in a handler, and a local such as `local password`.
+- `{a of b, c} of x`, where an item is itself a reference, and `{name, file} of item 1 of x`.
+- `name of (get item 1)` inside a `tell` block, and `{} of desktop`.
+
 ## 0.6.0
 
 ### Added

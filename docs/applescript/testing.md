@@ -54,9 +54,9 @@ A round trip also needs a full run after each change, not only a run of the fail
 The latest results, on macOS 27.2, with `--macos 27`:
 
 - macOS scripts: all 163 match `osadecompile`, and all 163 give the same bytecode in a round trip.
-- GitHub: 11,893 of 12,222 give the same bytecode in a round trip. Of the 329 that don't, 194 don't compile on the test Mac.
+- GitHub: 11,911 of 12,222 give the same bytecode in a round trip. Of the 311 that don't, 195 don't compile on the test Mac. Of the rest, the scripts compiled on the test Mac from their `.applescript` sources mostly name CotEditor, which a new install of macOS 27 lacks. Two more use a property's old synonym code, such as Calendar's `wr10` for `uid`, which no source compiles to any more.
 
-Without `--macos`, 11,831 give the same bytecode. The rest of the difference is by design: scriptview keeps an old app name, such as `Address Book`, which the compiler on macOS 27 changes to `Contacts`, and names Font Book's terms, which macOS 27 can't compile.
+Without `--macos`, about 60 fewer give the same bytecode. The rest of the difference is by design: scriptview keeps an old app name, such as `Address Book`, which the compiler on macOS 27 changes to `Contacts`, and names Font Book's terms, which macOS 27 can't compile.
 
 ### Versions of macOS
 

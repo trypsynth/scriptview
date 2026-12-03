@@ -112,7 +112,9 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					// with no statements has no run handler.
 					// A script object in the code was written in on run too: at
 					// the top level it would be a property.
-					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) && !definesScript(h) && !b.hasUsingTerms(body) {
+					// So is a global named like a term, which only a
+					// declaration inside on run compiles to.
+					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) && !definesScript(h) && !b.hasUsingTerms(body) && len(termGlobals(h)) == 0 {
 						runBody = body
 						continue
 					}
@@ -192,6 +194,16 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 			case *fasBlock:
 				if p.kind == 15 && len(p.items) == 0 {
 					value = b.node(nodeProp, b.termRef(fasCode{kind: osKindCode, code: "ascr"})) // AppleScript
+				} else if p.kind == 20 && len(p.items) == 1 {
+					// class "NSObject": a reference to the class of the
+					// current application, which the source leaves out.
+					value = b.literal(p.items[0])
+					ref, _ := p.items[0].(*fasBlock)
+					if n := b.out.nodes[value]; n.typ == nodeOf && len(n.children) == 2 && ref != nil && len(ref.items) > 0 {
+						if c, ok := ref.items[0].(fasCode); ok && c.code == "cura" {
+							value = n.children[0]
+						}
+					}
 				}
 			}
 			if value != 0 {
@@ -437,8 +449,54 @@ func (b *bcBuilder) handlerBody(h handlerCode, kind int) ([]nodeID, error) {
 		if decl := bh.localDecl(kind == bodyRun); decl != 0 {
 			stmts = append([]nodeID{decl}, stmts...)
 		}
+		if terms := termGlobals(h); len(terms) > 0 {
+			var names []nodeID
+			for _, c := range terms {
+				names = append(names, b.literal(c))
+			}
+			stmts = append([]nodeID{b.node(nodeLine, b.node(nodeGlobal, b.cons(names)))}, stmts...)
+		}
 	}
 	return stmts, err
+}
+
+// globalTerm reports whether code names a term outside any tell block.
+func globalTerm(code string) bool {
+	for _, d := range []*dict{coreDict, terms.dicts[""], terms.dicts["AppleScript"], builtinDict} {
+		if d.lookup(code, kindValue) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// predefinedGlobals are the codes of AppleScript's own variables, such as
+// result and days, which every handler reaches as globals undeclared.
+var predefinedGlobals = map[string]bool{
+	"ascr": true, "rslt": true, "days": true, "quot": true, "pi  ": true, "spac": true,
+	"tab ": true, "ret ": true, "lnfd": true, "week": true, "hour": true, "min ": true,
+}
+
+// termGlobals returns the globals of h that are named like a term, such as
+// selection. global selection inside a handler stores the term's code as the
+// variable's name; nothing else compiles to that, and only inside the
+// handler: at the top level, selection is the term.
+func termGlobals(h handlerCode) []fasCode {
+	prog, _ := disassemble(h.code)
+	var out []fasCode
+	seen := map[string]bool{}
+	for _, in := range prog {
+		if !strings.HasPrefix(in.name, "PushGlobal") && !strings.HasPrefix(in.name, "PopGlobal") {
+			continue
+		}
+		if idx := in.args[len(in.args)-1]; idx >= 0 && idx < len(h.literals) {
+			if c, ok := h.literals[idx].(fasCode); ok && !seen[c.code] && !predefinedGlobals[c.code] {
+				seen[c.code] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
 }
 
 // localDecl rebuilds the local declaration that the order of the handler's
@@ -521,8 +579,12 @@ func (bh *bcHandler) localDecl(run bool) nodeID {
 		// A variable that shares its name with a global or an earlier
 		// property was declared, or it would be that one. Loop and error
 		// variables are local anyway, and so is every variable of the run
-		// handler that the table lists.
-		if !seen[i] || run && !auto[i] || !run && !auto[i] && outer(vars[i]) {
+		// handler that the table lists. A variable named like a term, such
+		// as password, is one only when declared; an app's term only inside
+		// its tell block, where this declaration can't go.
+		c, term := bh.h.varTerms[i]
+		term = term && globalTerm(c.code)
+		if !seen[i] || run && !auto[i] || !run && !auto[i] && outer(vars[i]) || term {
 			k = i
 		}
 	}

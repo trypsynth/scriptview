@@ -244,6 +244,14 @@ type bcHandler struct {
 	blankTails map[int]bool
 	// tellDepth counts the tell blocks around the code being decompiled.
 	tellDepth int
+	// inContinue is set while a continue's command is built.
+	inContinue bool
+	// emptyOf is the container of an empty list pattern, {} of desktop:
+	// the compiler evaluates the container and drops it before the list.
+	emptyOf nodeID
+	// myDepth is 1 + the stack depth at which a my (command) starts, whose
+	// me the compiler pushed and dropped (PushMe, Pop), or 0.
+	myDepth int
 }
 
 // blankTail reports whether instructions j-2 and j-1 are an unclaimed
@@ -311,17 +319,65 @@ func (b *bcBuilder) sharedContainer(items []nodeID, kept bool) ([]nodeID, nodeID
 	if len(items) < 2 && !(len(items) == 1 && kept) {
 		return nil, 0, false
 	}
-	var parts []nodeID
+	// The container is the nearest one that every item reaches, the node
+	// that Dup copied: item 1 of l in {name, file} of item 1 of l, and r in
+	// {word 1 of paragraph 1, word 2} of r.
+	chain := func(id nodeID) []nodeID {
+		var out []nodeID
+		for range 64 {
+			n := b.out.nodes[id]
+			if n.typ != nodeOf || n.flags != 0 || len(n.children) != 2 {
+				break
+			}
+			id = n.children[1]
+			out = append(out, id)
+		}
+		return out
+	}
 	container := nodeID(0)
+	for _, c := range chain(items[0]) {
+		shared := true
+		for _, it := range items[1:] {
+			if !slices.Contains(chain(it), c) {
+				shared = false
+				break
+			}
+		}
+		if shared {
+			container = c
+			break
+		}
+	}
+	if container == 0 {
+		return nil, 0, false
+	}
+	var parts []nodeID
 	for _, id := range items {
-		n := b.out.nodes[id]
-		if n.typ != nodeOf || n.flags != 0 || len(n.children) != 2 || container != 0 && n.children[1] != container {
+		part, ok := b.withoutContainer(id, container)
+		if !ok {
 			return nil, 0, false
 		}
-		container = n.children[1]
-		parts = append(parts, n.children[0])
+		parts = append(parts, part)
 	}
 	return parts, container, true
+}
+
+// withoutContainer returns the reference id with its innermost container,
+// which must be container, taken off: word 1 of paragraph 1 for word 1 of
+// paragraph 1 of r.
+func (b *bcBuilder) withoutContainer(id, container nodeID) (nodeID, bool) {
+	n := b.out.nodes[id]
+	if n.typ != nodeOf || n.flags != 0 || len(n.children) != 2 {
+		return 0, false
+	}
+	if n.children[1] == container {
+		return n.children[0], true
+	}
+	inner, ok := b.withoutContainer(n.children[1], container)
+	if !ok {
+		return 0, false
+	}
+	return b.node(nodeOf, n.children[0], inner), true
 }
 
 // stmtValue returns the expression for a value used as a statement: an
@@ -647,6 +703,11 @@ func (s *bcSim) simReference(in instr) error {
 			v, _ := s.pop(in)
 			items[i] = v.id
 		}
+		if c := bh.emptyOf; c != 0 && n.count == 0 && name == "MakeVector" {
+			bh.emptyOf = 0
+			s.push(b.node(nodeOf, b.node(nodeList, b.ref()), c))
+			break
+		}
 		// {name} of x keeps x on the stack like {name, artist} of x, and
 		// drops it with GCSwap and Pop before the count.
 		kept := s.pc >= 3 && bh.prog[s.pc-3].name == "GCSwap" && bh.prog[s.pc-2].name == "Pop"
@@ -806,7 +867,9 @@ func (s *bcSim) simCall(in instr) error {
 		fake := instr{off: in.off, name: map[string]string{"Continue": "MessageSend", "PositionalContinue": "PositionalMessageSend"}[name], args: in.args}
 		s.stack = append(slices.Clip(s.stack), s.stack...)[:len(s.stack)]
 		if name == "Continue" {
+			bh.inContinue = true // continue current date, not my (current date)
 			call, err = bh.messageSend(fake, &s.stack)
+			bh.inContinue = false
 		} else {
 			call, err = bh.positionalCall(fake, &s.stack)
 		}
@@ -867,6 +930,14 @@ func (s *bcSim) simStack(in instr) error {
 					// loads the terms. The block runs to the end of this one.
 					s.emit(b.node(nodeUsingTerms, 0, s.stack[len(s.stack)-1].id))
 				}
+			}
+			if top := s.stack[len(s.stack)-1]; s.pc+2 < len(bh.prog) && bh.prog[s.pc+1].name == "Push0" && bh.prog[s.pc+2].name == "MakeVector" && !top.gotten && isReference(b.out.nodes[top.id]) {
+				bh.emptyOf = top.id // {} of desktop
+			}
+			if top := s.stack[len(s.stack)-1]; s.pc > 0 && bh.prog[s.pc-1].name == "PushMe" && b.out.nodes[top.id].typ == nodeMe {
+				// my (display dialog "a"): the command that follows, whose
+				// value takes this place on the stack, is sent to me.
+				bh.myDepth = len(s.stack)
 			}
 			s.stack = s.stack[:len(s.stack)-1]
 		}
