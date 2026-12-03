@@ -7,6 +7,14 @@ Usage:
     GOOS=darwin GOARCH=arm64 go build -o CORPUS/osacapture ./tools/corpus/osacapture
     python3 tools/corpus/versions.py CORPUS [VERSION ...]
 
+    GOOS=darwin GOARCH=arm64 go build -o CORPUS/genterms ./tools/genterms
+    python3 tools/corpus/versions.py --genterms CORPUS [VERSION ...]
+
+With --genterms, it runs genterms in each VM instead, and writes each
+version's terms to CORPUS/versions/<version>/terms.tsv, for genterms -merge.
+The images lack Xcode, which /usr/bin/sdef needs, so build sdefdump, which
+does the same, into CORPUS first (see its package comment).
+
 CORPUS is the folder that collect_scripts.py made, with list.txt (or
 list-clean.txt) and sources.txt, the .applescript files to compile. For each
 version, such as sonoma, this clones Cirrus Labs' base image, starts it with
@@ -31,8 +39,11 @@ IMAGES = {
 }
 GUEST = '/Volumes/My Shared Files'
 
-corpus = os.path.abspath(sys.argv[1])
-versions = sys.argv[2:] or list(IMAGES)
+args = sys.argv[1:]
+genterms = '--genterms' in args
+args = [a for a in args if a != '--genterms']
+corpus = os.path.abspath(args[0])
+versions = args[1:] or list(IMAGES)
 lst = 'list-clean.txt' if os.path.exists(os.path.join(corpus, 'list-clean.txt')) else 'list.txt'
 
 
@@ -52,16 +63,22 @@ for v in versions:
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(120):
-            if tart('exec', name, 'test', '-x', f'{GUEST}/corpus/osacapture', capture_output=True).returncode == 0:
+            if tart('exec', name, 'test', '-d', f'{GUEST}/corpus', capture_output=True).returncode == 0:
                 break
             time.sleep(5)
         else:
             sys.exit(f'{v}: the VM did not start')
         print(f'{v}: running', flush=True)
-        r = tart('exec', name, f'{GUEST}/corpus/osacapture', '-list', f'{GUEST}/corpus/{lst}',
-                 '-sources', f'{GUEST}/corpus/sources.txt', '-from', corpus, '-to', f'{GUEST}/corpus',
-                 '-out', f'{GUEST}/out')
-        print(f'{v}: osacapture exited {r.returncode}', flush=True)
+        if genterms:
+            # /usr/bin/sdef needs Xcode, which the images lack: genterms runs
+            # sdefdump instead.
+            r = tart('exec', name, 'env', f'SDEF={GUEST}/corpus/sdefdump', f'{GUEST}/corpus/genterms',
+                     '-o', f'{GUEST}/out/terms.tsv')
+        else:
+            r = tart('exec', name, f'{GUEST}/corpus/osacapture', '-list', f'{GUEST}/corpus/{lst}',
+                     '-sources', f'{GUEST}/corpus/sources.txt', '-from', corpus, '-to', f'{GUEST}/corpus',
+                     '-out', f'{GUEST}/out')
+        print(f'{v}: exited {r.returncode}', flush=True)
     finally:
         tart('stop', name)
         vm.wait()

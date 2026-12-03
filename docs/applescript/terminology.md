@@ -4,7 +4,11 @@ A compiled script doesn't store words such as `window` or `display dialog`. It s
 
 ## Where the terms come from
 
-`tools/genterms` runs on a Mac and writes the current terms to `internal/scpt/terms.tsv`. It reads these sources:
+`tools/genterms` runs on a Mac and writes that Mac's terms to a file. It runs once on each version of macOS from 12 to 27, in virtual machines (see [Testing](testing.md#versions-of-macos)), and `genterms -merge` combines the results into `internal/scpt/terms.tsv`. A term that only some versions have, or that some versions name differently, lists those versions: Music's `pLov` is `loved` on macOS 13 and earlier, and `favorited` later. With `--macos`, scriptview reads only that version's terms. By default it reads them all, so it can name Font Book's terms, which macOS 13 and later lack, and where versions disagree it uses the newest name.
+
+The `sdef` tool, which prints an app's dictionary, needs Xcode. The virtual machines have no Xcode, so `tools/corpus/sdefdump` does the same job there, with the same system call. On a Mac, scriptview reads an installed app's `.sdef` file itself, so it doesn't need Xcode either.
+
+`genterms` reads these sources:
 
 - AppleScript's own terms. These aren't in an `.sdef` file, but in an `aeut` resource inside `AppleScript.component`, in the classic Mac OS resource format. The `internal/aete` package parses it.
 - Standard Additions (`display dialog`, `do shell script`, and others), from its `.sdef` file.

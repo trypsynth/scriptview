@@ -27,14 +27,34 @@ func installedDict(name string) *dict {
 	}
 	var d *dict
 	if path := findApp(name); path != "" {
-		if out, err := exec.Command("sdef", path).Output(); err == nil && len(out) > 0 {
-			if ts, err := SdefTerms(out, true); err == nil {
+		if data := appSdef(path); data != nil {
+			if ts, err := SdefTerms(data, true); err == nil {
 				d = dictFromSdef(ts)
 			}
 		}
 	}
 	installedDicts[name] = d
 	return d
+}
+
+// appSdef returns the scripting definition of the application at path: the
+// .sdef file that its Info.plist names, or else what the sdef tool makes of
+// it, which needs Xcode.
+func appSdef(path string) []byte {
+	res := filepath.Join(path, "Contents", "Resources")
+	if out, err := exec.Command("plutil", "-extract", "OSAScriptingDefinition", "raw", "-o", "-",
+		filepath.Join(path, "Contents", "Info.plist")).Output(); err == nil {
+		name := strings.TrimSpace(string(out))
+		for _, f := range []string{name, name + ".sdef"} {
+			if data, err := os.ReadFile(filepath.Join(res, filepath.Base(f))); err == nil {
+				return data
+			}
+		}
+	}
+	if out, err := exec.Command("sdef", path).Output(); err == nil && len(out) > 0 {
+		return out
+	}
+	return nil
 }
 
 // installedBundle returns the name of the installed application whose

@@ -5,14 +5,22 @@
 // internal/scpt/terms.tsv, so decompilation can name app-specific classes,
 // properties, constants and commands on any platform.
 //
-// Run from the repo root, on macOS 26, whose dictionaries the best mode uses
-// and internal/scpt/macos.go starts from (newestDicts):
+// Run it on each version of macOS, and merge the results:
 //
-//	go run ./tools/genterms
+//	genterms -o terms-26.tsv                      (on macOS 26, and so on)
+//	go run ./tools/genterms -merge 12=terms-12.tsv 13=terms-13.tsv …
+//
+// The merge writes internal/scpt/terms.tsv. tools/corpus/versions.py, with
+// --genterms, runs genterms in a virtual machine for each version. Without
+// -o or -merge, genterms writes this Mac's terms to internal/scpt/terms.tsv.
 //
 // Output format, one term per line:
 //
-//	scope <TAB> kind <TAB> code <TAB> name [<TAB> plural]
+//	scope <TAB> kind <TAB> code <TAB> name [<TAB> plural [<TAB> versions]]
+//
+// versions, in a merged file, lists the major versions of macOS whose
+// dictionaries have the line, such as 12,13; a line without it is in all of
+// them. Lines with the same scope, kind, and code come oldest first.
 //
 // scope is "" for Standard Additions (always loaded unless a script's use
 // statements exclude it), "AppleScript" for AppleScript's built-in terms,
@@ -85,6 +93,14 @@ type term struct {
 }
 
 func main() {
+	out := "internal/scpt/terms.tsv"
+	switch {
+	case len(os.Args) > 2 && os.Args[1] == "-o":
+		out = os.Args[2]
+	case len(os.Args) > 1 && os.Args[1] == "-merge":
+		merge(os.Args[2:])
+		return
+	}
 	// Within one dictionary a later definition of a code replaces an earlier
 	// one (as AppleScript does); across dictionaries in one scope, the first
 	// dictionary wins.
@@ -203,7 +219,7 @@ func main() {
 		}
 		buf.WriteByte('\n')
 	}
-	if err := os.WriteFile("internal/scpt/terms.tsv", buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(out, buf.Bytes(), 0o644); err != nil {
 		log.Fatal(err)
 	}
 	scopes := map[string]int{}
@@ -243,7 +259,7 @@ func withSystemApps(srcs []struct{ scope, path string }) []struct{ scope, path s
 		if have[name] {
 			continue
 		}
-		if out, err := exec.Command("sdef", path).Output(); err != nil || len(out) == 0 {
+		if out, err := readSdef(path); err != nil || len(out) == 0 {
 			continue
 		}
 		have[name] = true
@@ -258,7 +274,13 @@ func readSdef(path string) ([]byte, error) {
 	if strings.HasSuffix(path, ".sdef") {
 		data, err = os.ReadFile(path)
 	} else {
-		data, err = exec.Command("sdef", path).Output()
+		// /usr/bin/sdef needs Xcode; $SDEF can name Xcode's sdef copied
+		// elsewhere, as in a virtual machine.
+		tool := os.Getenv("SDEF")
+		if tool == "" {
+			tool = "sdef"
+		}
+		data, err = exec.Command(tool, path).Output()
 	}
 	if err != nil {
 		return nil, err

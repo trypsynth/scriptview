@@ -395,8 +395,9 @@ type termSet struct {
 	systemApps map[string]bool
 }
 
-// terms is the current terminology, from the generated terms.tsv.
-var terms = loadDicts(termsTSV)
+// terms is the current terminology, from the generated terms.tsv: the terms
+// of the version of macOS imitated, or all of them, the newest name of each.
+var terms = loadDicts(termsTSV, 0)
 
 //go:embed classic.tsv
 var classicTSV string
@@ -407,7 +408,7 @@ var classicTSV string
 var classicDicts = func() map[string]*dict {
 	out := make(map[string]*dict, len(terms.dicts))
 	maps.Copy(out, terms.dicts)
-	for scope, c := range loadDicts(classicTSV).dicts {
+	for scope, c := range loadDicts(classicTSV, 0).dicts {
 		base := out[scope]
 		merged := newDict()
 		for _, pair := range [][2]map[string]string{
@@ -457,7 +458,9 @@ func (dc *decompState) dictSet() map[string]*dict {
 // applications named by an http:// URL use.
 const webServiceScope = "http://"
 
-func loadDicts(tsv string) termSet {
+// loadDicts reads a TSV file of terms. A line that lists versions of macOS
+// is read only for those versions, or for v 0, which reads every line.
+func loadDicts(tsv string, v int) termSet {
 	t := termSet{
 		dicts: map[string]*dict{}, bundleScopes: map[string]string{},
 		unpiped: map[string]bool{}, typeNames: map[string]bool{},
@@ -468,9 +471,23 @@ func loadDicts(tsv string) termSet {
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		t.addTerm(strings.Split(line, "\t"))
+		f := strings.Split(line, "\t")
+		if v != 0 && len(f) > 5 && f[5] != "" && !hasVersion(f[5], v) {
+			continue
+		}
+		t.addTerm(f)
 	}
 	return t
+}
+
+// hasVersion reports whether the comma-separated list of versions has v.
+func hasVersion(list string, v int) bool {
+	for s := range strings.SplitSeq(list, ",") {
+		if n, err := strconv.Atoi(s); err == nil && n == v {
+			return true
+		}
+	}
+	return false
 }
 
 // addTerm adds one line of terms.tsv, split at its tabs, to t.

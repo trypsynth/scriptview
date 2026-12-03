@@ -64,7 +64,7 @@ The results, with `--macos` and each version, of 12,107 scripts:
 
 | Version | Match |
 | --- | --- |
-| 12.5 | 12,086 |
+| 12.5 | 12,095 |
 | 13.7, 14.8, 15.7, 26.6 | 12,098 |
 | 27.2 | 12,073 |
 

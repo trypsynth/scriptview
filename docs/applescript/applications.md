@@ -39,17 +39,18 @@ With `--macos`, scriptview imitates `osadecompile` on a new install of that vers
 
 ### Versions
 
-These apps print by name on only some versions of macOS:
+`terms.tsv` lists the apps that ship with each version of macOS, so `--macos` names an app on the versions that have it. For example:
 
 | App | Versions |
 | --- | --- |
-| System Preferences | 12. macOS 13 to 26 print it as `System Settings`, and macOS 27 as `System Preferences.app`. It has System Settings' dictionary. |
+| System Preferences | 12. macOS 13 to 26 print it as `System Settings`, and macOS 27 as `System Preferences.app`. |
 | System Settings | 13 and later |
-| AirDrop, Print Center | 14 and later |
+| Print Center | 14 and later |
 | Help Viewer | 14 only |
-| SpeechRecognitionServer | 26 and earlier |
 
-Two dictionaries changed: Music's `favorited` was `loved` until macOS 13, and System Settings' `settings window` was System Preferences' `preferences window`. macOS 27 no longer finds System Settings by its creator code: `application id "sprf"` gets raw codes.
+Two apps don't follow their listing, so `internal/scpt/macos.go` gives their versions: AirDrop, inside Finder, prints by name from macOS 14 on, and SpeechRecognitionServer, inside a private framework, until macOS 26. macOS 27 still has SpeechRecognitionServer, but doesn't find it.
+
+The dictionaries changed too, and `terms.tsv` has each version's terms: Music's `favorited` was `loved` until macOS 13, Font Book's dictionary went away in macOS 13, and macOS 27 no longer finds System Settings by its creator code, so `application id "sprf"` gets raw codes.
 
 The format of date literals changed too: from macOS 14 on, a narrow no-break space (U+202F) comes before `AM` or `PM`. macOS 13 and earlier put a plain space there.
 

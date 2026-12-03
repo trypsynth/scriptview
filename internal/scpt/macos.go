@@ -19,15 +19,9 @@ import (
 // imitate, oldest first.
 var MacOSVersions = []int{12, 13, 14, 15, 26, 27}
 
-// newestDicts is the version whose dictionaries terms.tsv holds, which the
-// best mode follows where the versions differ.
-const newestDicts = 26
-
 // macOS is the major version whose osadecompile scriptview imitates, or 0
 // for the best mode.
 var macOS = 0
-
-func init() { applyMacOS() }
 
 // SetMacOS makes scriptview print scripts as osadecompile does on a new
 // install of macOS version v, such as 14 or 26, whatever Mac it runs on.
@@ -36,7 +30,7 @@ func SetMacOS(v int) error {
 	for _, m := range MacOSVersions {
 		if m == v {
 			macOS = v
-			applyMacOS()
+			terms = loadDicts(termsTSV, v)
 			return nil
 		}
 	}
@@ -47,7 +41,7 @@ func SetMacOS(v int) error {
 // SetMacOS.
 func SetBest() {
 	macOS = 0
-	applyMacOS()
+	terms = loadDicts(termsTSV, 0)
 }
 
 // MacOS returns the major version that scriptview imitates, or 0 in the
@@ -77,30 +71,18 @@ func versionList() string {
 	return strings.Join(s, ", ")
 }
 
-// dictVersion is the version whose dictionaries apply: the one imitated, or
-// the newest in the best mode.
-func dictVersion() int {
-	if macOS == 0 {
-		return newestDicts
-	}
-	return macOS
-}
-
 // span is a range of major versions; to is 0 for no upper bound.
 type span struct{ from, to int }
 
 func (s span) has(v int) bool { return v >= s.from && (s.to == 0 || v <= s.to) }
 
 // appSpans gives the versions of macOS on which osadecompile finds an
-// application that a new install may lack. Other applications are found
-// when terms.tsv lists them as shipping with macOS.
+// application that terms.tsv doesn't list for them: one that ships outside
+// the folders of applications, or that macOS has but no longer finds.
+// Other applications are found when terms.tsv lists them for the version.
 var appSpans = map[string]span{
-	"System Preferences":      {0, 12},
-	"System Settings":         {13, 0},
-	"AirDrop":                 {14, 0},
-	"Print Center":            {14, 0},
-	"Help Viewer":             {14, 14},
-	"SpeechRecognitionServer": {0, 26},
+	"AirDrop":                 {14, 0}, // in Finder
+	"SpeechRecognitionServer": {0, 26}, // in a private framework
 }
 
 // renames maps former application names to the applications that macOS
@@ -130,8 +112,12 @@ func renamedApp(name string) (string, bool) {
 	return r.to, true
 }
 
-// dictName returns the scope whose dictionary the application name has.
+// dictName returns the scope whose dictionary the application name has: its
+// own, or its successor's.
 func dictName(name string) string {
+	if terms.dicts[name] != nil {
+		return name
+	}
 	if r, ok := renames[name]; ok {
 		return r.to
 	}
@@ -154,17 +140,10 @@ func appPresent(name string) bool {
 	return terms.systemApps[strings.ToLower(name)]
 }
 
-// codeSpans gives the versions on which a creator code still finds its
-// application: macOS 27 no longer finds System Settings by sprf.
-var codeSpans = map[string]span{"sprf": {0, 26}}
-
 // bundleScope returns the application that a bundle ID or creator code
 // names, on the version imitated: com.apple.systempreferences is System
 // Preferences up to macOS 12.
 func bundleScope(id string) string {
-	if s, ok := codeSpans[strings.ToLower(id)]; ok && macOS != 0 && !s.has(macOS) {
-		return ""
-	}
 	scope := terms.bundleScopes[strings.ToLower(id)]
 	if scope == "" && macOS == 0 {
 		return installedBundle(id)
@@ -177,32 +156,10 @@ func bundleScope(id string) string {
 	return scope
 }
 
-// applyMacOS adjusts the dictionaries to the version imitated.
-func applyMacOS() {
-	v := dictVersion()
-	set := func(scope, code, old, new string, last int) {
-		d := terms.dicts[scope]
-		if d == nil {
-			return
-		}
-		if v <= last {
-			d.props[code] = old
-		} else {
-			d.props[code] = new
-		}
-		d.words = nil
-	}
-	// Music called favorites "loved" until macOS 14.
-	set("Music", "pLov", "loved", "favorited", 13)
-	set("Music", "pALv", "album loved", "album favorited", 13)
-	// System Preferences had a preferences window, not a settings window.
-	set("System Settings", "xppw", "preferences window", "settings window", 12)
-}
-
 // dateSpace is the space before AM or PM in a date literal: a narrow
 // no-break space from macOS 14 on, as the system's date format has it.
 func dateSpace() string {
-	if dictVersion() <= 13 {
+	if macOS != 0 && macOS <= 13 {
 		return " "
 	}
 	return " "

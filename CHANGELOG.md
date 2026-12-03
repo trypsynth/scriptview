@@ -8,6 +8,7 @@
 - Action names print in the language of the Mac that saved the workflow.
 - Every app prints by its name, for example `application "Firefox"`, with the terms of its dictionary if scriptview has it. Before, an app that the Mac didn't have, or any app that doesn't ship with macOS on other systems, printed as `application "Firefox.app"`. The output is now the same on every system.
 - On a Mac, scriptview reads the dictionaries of the installed apps whose dictionaries it doesn't carry. Before, it printed their terms as raw codes, such as `«class pURL»`.
+- scriptview carries the dictionaries of macOS 12 to 27. It names terms that newer versions dropped, such as Font Book's `font collection`. Where the versions name a term differently, it prints the newest name.
 - The `--macos` option prints AppleScript exactly as `osadecompile` does on a new install of one version of macOS: 12, 13, 14, 15, 26, or 27, for testing. The versions name some apps differently. For example, macOS 12 prints `application "System Preferences"`, and macOS 13 to 26 print `application "System Settings"`.
 - New tools in `tools/corpus` collect AppleScript files from GitHub, and save the output of `osadecompile` and `osacompile` on several versions of macOS in virtual machines.
 - The README has a section for each format, and the docs describe the Automator workflow format.
