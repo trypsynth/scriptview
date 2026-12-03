@@ -1,8 +1,6 @@
 # scriptview
 
-scriptview shows you the source code of compiled AppleScript files (`.scpt`) and the scripts in HyperCard stacks and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac.
-
-On a Mac you can do this with `osadecompile`. scriptview tries to print exactly what `osadecompile` prints, line for line.
+scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
 
 ## Install
 
@@ -20,16 +18,14 @@ go install github.com/trypsynth/scriptview/cmd/scriptview@latest
 scriptview MyScript.scpt
 ```
 
-This prints the script's source. It's the same as `scriptview decompile MyScript.scpt`.
-
-You can also give it a script bundle (`.scptd`) or an applet (`.app`). scriptview finds the compiled script inside.
+This prints the script's source. It's the same as `scriptview decompile MyScript.scpt`. The same works for a stack or a project.
 
 Other commands:
 
 - `decompile`: the source code.
-- `bytecode`: the source code, rebuilt from the bytecode only.
-- `disasm`: the bytecode as annotated assembly.
-- `tree`: the raw syntax tree, for debugging.
+- `bytecode`: an AppleScript's source code, rebuilt from the bytecode only.
+- `disasm`: an AppleScript's bytecode as annotated assembly.
+- `tree`: an AppleScript's raw syntax tree, for debugging.
 - `text`: the text of a HyperCard stack's or a SuperCard project's fields.
 - `encodings`: the text encodings that `--encoding` takes.
 
@@ -55,11 +51,46 @@ scriptview -e korean MyScript.scpt
 
 `scriptview encodings` lists the names. With `-e`, all of the file's text decodes in that encoding, including a stack's text in other fonts. See [Text encodings](docs/text-encodings.md).
 
-### Other files
+## AppleScript
 
-scriptview also reads JavaScript for Automation (JXA) scripts and `.scpt` files that hold plain text.
+Give scriptview a compiled script (`.scpt`), a script bundle (`.scptd`), or an applet (`.app`), and it prints the source. On a Mac you can do this with `osadecompile`. scriptview tries to print exactly what `osadecompile` prints, line for line.
 
-It reads classic Mac OS scripts too, back to AppleScript 1.0 in 1993, including ones in Japanese, Chinese, Korean, Turkish, Russian, Arabic, and Hebrew. Current macOS refuses to open many of these ("data format obsolete"). Before Mac OS X, a compiled script kept its data in the file's resource fork. scriptview finds it in the resource fork itself (on a Mac), in the `._name` file or `__MACOSX` folder that a Mac makes when it copies or zips the file, and in MacBinary (`.bin`) and BinHex (`.hqx`) files.
+It also reads JavaScript for Automation (JXA) scripts and `.scpt` files that hold plain text.
+
+### Classic Mac OS scripts
+
+scriptview reads classic Mac OS scripts too, back to AppleScript 1.0 in 1993, including ones in Japanese, Chinese, Korean, Turkish, Russian, Arabic, and Hebrew. Current macOS refuses to open many of these ("data format obsolete"). Before Mac OS X, a compiled script kept its data in the file's resource fork. scriptview finds it in the resource fork itself (on a Mac), in the `._name` file or `__MACOSX` folder that a Mac makes when it copies or zips the file, and in MacBinary (`.bin`) and BinHex (`.hqx`) files.
+
+### How well it works
+
+scriptview is tested against `osadecompile` on two sets of scripts:
+
+- The 163 compiled scripts that ship with macOS 26: all 163 match.
+- 12,143 compiled scripts from 4,535 public AppleScript repositories on GitHub: 12,117 match.
+
+Most of the 26 that don't match depend on the Mac that ran the test, such as which apps are installed there. scriptview includes the terminology of the apps that ship with macOS. For other apps it prints raw codes, such as `«class pURL»`, which is what `osadecompile` does when it can't find the app. For details, see [Testing](docs/applescript/testing.md).
+
+When scriptview runs on a Mac, it checks whether a script's apps are installed, like `osadecompile` does. On other systems it shows those apps by their file name, for example `application "Firefox.app"`.
+
+### Run-only scripts
+
+A run-only script has no source code in it, only bytecode. scriptview decompiles the bytecode, so you can still read these scripts. Some things are lost when the script is compiled, and scriptview can't get them back:
+
+- Comments.
+- Line breaks (`¬`) and other formatting choices.
+- Some choices of words, for example `is equal to` compared with `=`.
+- Where a `using terms from` block ends, and where `global` and `use` statements were.
+
+scriptview adds a comment at the top of the output to tell you that it decompiled a run-only script.
+
+To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. All 163 macOS scripts and 11,887 of the 12,150 GitHub scripts come back identical.
+
+### Limitations
+
+- Terms from apps that don't ship with macOS print as raw codes, such as `«class pURL»`, even when the app is installed. Scripts from classic Mac OS also get the terms of about 80 classic scripting additions and apps (see [Terminology](docs/applescript/terminology.md)).
+- Run-only scripts lose their comments and formatting (see above).
+- Run-only scripts from the AppleScript 1.0 beta (`FasdUAS 0.95`) print nothing, because the beta's bytecode isn't decoded.
+- A value that was worked out when the script was compiled can't be turned back into the code that made it. For example, `property lib : load script …` comes out as the loaded script itself.
 
 ## HyperCard stacks
 
@@ -82,37 +113,6 @@ It also reads standalone applications built with SuperCard, which carry their pr
 `scriptview text` prints the text in the project's fields instead: each card's own fields, and its text in its background's fields. A background field also keeps the text it showed on the card that was open when the project was saved, which can be newer than that card's copy. scriptview prints that text under the background when no card has it.
 
 scriptview was tested on 876 projects and standalones. A byte-by-byte scan of them finds 49,294 distinct scripts, and scriptview prints all but 97 of them. It names the object of 97.6% of the objects' scripts. The rest print under a comment that names their card or background but not their object.
-
-## How well it works
-
-scriptview is tested against `osadecompile` on two sets of scripts:
-
-- The 163 compiled scripts that ship with macOS 26: all 163 match.
-- 12,143 compiled scripts from 4,535 public AppleScript repositories on GitHub: 12,117 match.
-
-Most of the 26 that don't match depend on the Mac that ran the test, such as which apps are installed there. scriptview includes the terminology of the apps that ship with macOS. For other apps it prints raw codes, such as `«class pURL»`, which is what `osadecompile` does when it can't find the app. For details, see [Testing](docs/applescript/testing.md).
-
-When scriptview runs on a Mac, it checks whether a script's apps are installed, like `osadecompile` does. On other systems it shows those apps by their file name, for example `application "Firefox.app"`.
-
-## Run-only scripts
-
-A run-only script has no source code in it, only bytecode. scriptview decompiles the bytecode, so you can still read these scripts. Some things are lost when the script is compiled, and scriptview can't get them back:
-
-- Comments.
-- Line breaks (`¬`) and other formatting choices.
-- Some choices of words, for example `is equal to` compared with `=`.
-- Where a `using terms from` block ends, and where `global` and `use` statements were.
-
-scriptview adds a comment at the top of the output to tell you that it decompiled a run-only script.
-
-To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. All 163 macOS scripts and 11,887 of the 12,150 GitHub scripts come back identical.
-
-## Limitations
-
-- Terms from apps that don't ship with macOS print as raw codes, such as `«class pURL»`, unless the app is installed and you're on a Mac. Scripts from classic Mac OS also get the terms of about 80 classic scripting additions and apps (see [Terminology](docs/applescript/terminology.md)).
-- Run-only scripts lose their comments and formatting (see above).
-- Run-only scripts from the AppleScript 1.0 beta (`FasdUAS 0.95`) print nothing, because the beta's bytecode isn't decoded.
-- A value that was worked out when the script was compiled can't be turned back into the code that made it. For example, `property lib : load script …` comes out as the loaded script itself.
 
 ## How it works
 
