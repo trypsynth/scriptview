@@ -4,9 +4,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 )
+
+// hostMacOS returns the major version of macOS that scriptview runs on.
+func hostMacOS() int {
+	v, err := syscall.Sysctl("kern.osproductversion")
+	if err != nil {
+		return 0
+	}
+	major, _, _ := strings.Cut(v, ".")
+	n, _ := strconv.Atoi(major)
+	return n
+}
 
 var (
 	appSearchMu    sync.Mutex

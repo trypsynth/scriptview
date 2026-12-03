@@ -457,15 +457,6 @@ func (dc *decompState) dictSet() map[string]*dict {
 // applications named by an http:// URL use.
 const webServiceScope = "http://"
 
-// scopeAliases maps former application names to the scope holding their
-// terminology today.
-var scopeAliases = map[string]string{
-	"System Preferences": "System Settings",
-	"Address Book":       "Contacts",
-	"iCal":               "Calendar",
-	"AppleScript Editor": "Script Editor",
-}
-
 func loadDicts(tsv string) termSet {
 	t := termSet{
 		dicts: map[string]*dict{}, bundleScopes: map[string]string{},

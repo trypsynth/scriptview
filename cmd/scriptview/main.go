@@ -47,6 +47,14 @@ Options:
                         scriptview detects
   -o, --output DIR      write each result to a file in DIR, named after the
                         input, instead of printing it
+  --best                print the best AppleScript source that scriptview
+                        can: every app by its name, with the terms of every
+                        dictionary that scriptview has. This is the default
+                        on systems other than macOS.
+  --macos VERSION       print AppleScript as osadecompile does on a new
+                        install of this version of macOS: 12, 13, 14, 15,
+                        26, or 27. On a Mac, scriptview by default prints
+                        it as osadecompile does on that Mac, with its apps.
 `
 
 // version is set at build time for releases.
@@ -105,7 +113,7 @@ func parseArgs(args []string) (options, []string, error) {
 		a := args[i]
 		name, val, hasVal := strings.Cut(a, "=")
 		switch name {
-		case "-e", "--encoding", "-o", "--output":
+		case "-e", "--encoding", "-o", "--output", "--macos":
 			if !hasVal {
 				if i+1 >= len(args) {
 					return opts, nil, fmt.Errorf("%s needs a value", a)
@@ -113,13 +121,23 @@ func parseArgs(args []string) (options, []string, error) {
 				i++
 				val = args[i]
 			}
-			if name == "-e" || name == "--encoding" {
+			if name == "--macos" {
+				v, ok := scpt.MacOSByName(val)
+				if !ok {
+					return opts, nil, fmt.Errorf("unknown macOS version %q", val)
+				}
+				if err := scpt.SetMacOS(v); err != nil {
+					return opts, nil, err
+				}
+			} else if name == "-e" || name == "--encoding" {
 				if opts.enc = mactext.ByName(val); opts.enc == nil {
 					return opts, nil, fmt.Errorf("unknown encoding %q (see scriptview encodings)", val)
 				}
 			} else {
 				opts.outDir = val
 			}
+		case "--best":
+			scpt.SetBest()
 		case "-h", "--help":
 			opts.cmd = "help"
 		case "-v", "--version":

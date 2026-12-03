@@ -55,6 +55,13 @@ scriptview -e korean MyScript.scpt
 
 Give scriptview a compiled script (`.scpt`), a script bundle (`.scptd`), or an applet (`.app`), and it prints the source. On a Mac you can do this with `osadecompile`. scriptview tries to print exactly what `osadecompile` prints, line for line.
 
+What `osadecompile` prints depends on the Mac: on which version of macOS it runs, and on which apps are installed. So scriptview has two modes:
+
+- On a Mac, it prints a script as that Mac's `osadecompile` does. It checks which of the script's apps are installed, as `osadecompile` does.
+- On other systems, it prints the best source it can. Every app prints by its name, such as `application "Firefox"`, and gets the terms of every dictionary that scriptview has, such as Xcode's. A renamed app keeps the name that the script uses, such as `System Preferences`, with its new app's terms. Add `--best` to get this mode on a Mac too.
+
+To imitate a new install of one version of macOS instead, add `--macos` and the version: 12, 13, 14, 15, 26, or 27. The versions differ in which apps they ship, so `osadecompile` on macOS 12 prints `application "System Preferences"`, macOS 13 to 26 print `application "System Settings"` for the same script, and macOS 27 prints `application "System Preferences.app"`, because it no longer finds the app.
+
 It also reads JavaScript for Automation (JXA) scripts and `.scpt` files that hold plain text.
 
 ### Classic Mac OS scripts
@@ -66,11 +73,9 @@ scriptview reads classic Mac OS scripts too, back to AppleScript 1.0 in 1993, in
 scriptview is tested against `osadecompile` on two sets of scripts:
 
 - The 163 compiled scripts that ship with macOS 26: all 163 match.
-- 12,143 compiled scripts from 4,535 public AppleScript repositories on GitHub: 12,117 match.
+- 12,107 compiled scripts from 4,557 public AppleScript repositories on GitHub, decompiled by `osadecompile` on new installs of macOS 12, 13, 14, 15, and 26, in virtual machines, and on a Mac with macOS 27. With `--macos` and the same version, scriptview matches 12,086 of them on macOS 12, 12,098 on macOS 13 to 26, and 12,073 on macOS 27.
 
-Most of the 26 that don't match depend on the Mac that ran the test, such as which apps are installed there. scriptview includes the terminology of the apps that ship with macOS. For other apps it prints raw codes, such as `«class pURL»`, which is what `osadecompile` does when it can't find the app. For details, see [Testing](docs/applescript/testing.md).
-
-When scriptview runs on a Mac, it checks whether a script's apps are installed, like `osadecompile` does. On other systems it shows those apps by their file name, for example `application "Firefox.app"`.
+Most of the scripts that don't match are a known difference: `osadecompile` drops parentheses that `do shell script ("x" as string)` needs, and scriptview keeps them. The rest are dictionaries that differ in a way that scriptview doesn't model, such as Font Book's in macOS 12, and apps that the Mac with macOS 27 has installed. For details, see [Testing](docs/applescript/testing.md).
 
 ### Run-only scripts
 
@@ -83,7 +88,7 @@ A run-only script has no source code in it, only bytecode. scriptview decompiles
 
 scriptview adds a comment at the top of the output to tell you that it decompiled a run-only script.
 
-To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. All 163 macOS scripts and 11,887 of the 12,150 GitHub scripts come back identical.
+To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. All 163 macOS scripts and 11,939 of the 12,222 GitHub scripts come back identical.
 
 ### Limitations
 

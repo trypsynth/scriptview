@@ -5,7 +5,8 @@
 // internal/scpt/terms.tsv, so decompilation can name app-specific classes,
 // properties, constants and commands on any platform.
 //
-// Run from the repo root:
+// Run from the repo root, on macOS 26, whose dictionaries the best mode uses
+// and internal/scpt/macos.go starts from (newestDicts):
 //
 //	go run ./tools/genterms
 //

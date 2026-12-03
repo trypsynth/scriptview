@@ -30,11 +30,29 @@ tell application "Firefox.app"
 
 The first line found Safari. The second looked for Firefox and didn't find it. The same script prints differently on different Macs.
 
-scriptview names apps this way:
+When it imitates `osadecompile`, scriptview names apps this way:
 
-- Apps that ship with macOS always print by name. `tools/genterms` saves the list.
-- On a Mac, scriptview checks whether the app is at the path in the alias. If it isn't, scriptview asks Spotlight (`mdfind`) for an app with that file name, because macOS finds apps that have moved. If either check succeeds, the app prints by name.
-- On other systems, other apps print by file name.
+- Apps that ship with the version of macOS print by name. `tools/genterms` saves the list for macOS 26, and `internal/scpt/macos.go` holds the apps that other versions add or lack.
+- On a Mac, unless `--macos` names a version, scriptview checks whether the app is at the path in the alias. If it isn't, scriptview asks Spotlight (`mdfind`) for an app with that file name, because macOS finds apps that have moved. If either check succeeds, the app prints by name.
+- Other apps print by file name, and their terms as raw codes, even when scriptview has their dictionary. Xcode isn't part of macOS, so on a new install `osadecompile` prints `application "Xcode.app"` and `«class proj»`.
+
+In its best mode, the default off a Mac, scriptview prints every app by name, with every dictionary it has.
+
+### Versions
+
+These apps print by name on only some versions of macOS:
+
+| App | Versions |
+| --- | --- |
+| System Preferences | 12. macOS 13 to 26 print it as `System Settings`, and macOS 27 as `System Preferences.app`. It has System Settings' dictionary. |
+| System Settings | 13 and later |
+| AirDrop, Print Center | 14 and later |
+| Help Viewer | 14 only |
+| SpeechRecognitionServer | 26 and earlier |
+
+Two dictionaries changed: Music's `favorited` was `loved` until macOS 13, and System Settings' `settings window` was System Preferences' `preferences window`. macOS 27 no longer finds System Settings by its creator code: `application id "sprf"` gets raw codes.
+
+The format of date literals changed too: from macOS 14 on, a narrow no-break space (U+202F) comes before `AM` or `PM`. macOS 13 and earlier put a plain space there.
 
 ### Renamed apps
 

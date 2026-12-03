@@ -6,9 +6,15 @@
 
 - scriptview reads Automator workflows (`.workflow`) and applications that Automator made (`.app`). It lists the actions of the workflow in order. Under each Run AppleScript, Run JavaScript, and Run Shell Script action, it prints the script. For a shell script, it also gives the shell and how the script takes its input. Folders and disk images include workflows, and `-o` writes the listing of a workflow to a `.txt` file.
 - Action names print in the language of the Mac that saved the workflow.
+- The `--macos` option prints AppleScript as `osadecompile` does on a new install of one version of macOS: 12, 13, 14, 15, 26, or 27. The versions name some apps differently. For example, macOS 12 prints `application "System Preferences"`, and macOS 13 to 26 print `application "System Settings"`.
+- On systems other than macOS, scriptview prints the best source that it can. Every app prints by its name, for example `application "Firefox"`. Before, it printed `application "Firefox.app"`. Every app gets the terms of its dictionary, if scriptview has it, for example Xcode. The `--best` option gives this output on a Mac too.
+- New tools in `tools/corpus` collect AppleScript files from GitHub, and save the output of `osadecompile` and `osacompile` on several versions of macOS in virtual machines.
 - The README has a section for each format, and the docs describe the Automator workflow format.
 
 ### Fixed
+
+- On a Mac, scriptview prints Xcode as `application "Xcode.app"`, with raw codes, when Xcode isn't installed, as `osadecompile` does. Before, it printed Xcode's terms.
+- On macOS 27, scriptview prints `application "System Preferences.app"` and `application id "sprf"` with raw codes, as `osadecompile` does there.
 
 Run-only scripts print correctly in more cases:
 

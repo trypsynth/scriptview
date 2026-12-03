@@ -199,13 +199,28 @@ func (dc *decompState) scopeDict(scope string) *dict {
 	// An application specifier saved as an alias names the bundle:
 	// application "AppleScript Editor.app".
 	scope = strings.TrimSuffix(scope, ".app")
-	if alias, ok := scopeAliases[scope]; ok {
-		scope = alias
-	}
 	if strings.HasPrefix(scope, "http://") || strings.HasPrefix(scope, "https://") {
 		scope = webServiceScope
 	}
-	return dc.dictSet()[scope]
+	switch {
+	case dc.classic:
+		if alias, ok := renames[scope]; ok {
+			scope = alias.to
+		}
+		return dc.dictSet()[scope]
+	case scope == webServiceScope, scope == "", scope == "AppleScript", scope == "CocoaStandard":
+		return dc.dictSet()[scope]
+	}
+	if renamed, ok := renamedApp(scope); ok {
+		scope = renamed
+	}
+	// osadecompile names an application's terms only when it finds the
+	// application, so an application that the version imitated lacks
+	// prints raw codes: Xcode on a new install.
+	if !appPresent(scope) {
+		return nil
+	}
+	return dc.dictSet()[dictName(scope)]
 }
 
 // inScope returns the dictionaries to search, innermost tell target first,
@@ -356,7 +371,7 @@ func (dc *decompState) appOf(id nodeID) string {
 		if len(n.children) >= 2 && dc.osCode[n.children[0]] == "capp" {
 			if lit, ok := dc.nodes[dc.unwrap(n.children[1])]; ok && lit.typ == nodeLiteral {
 				if t, ok := dc.wrappedText(child(lit, 0)); ok {
-					return terms.bundleScopes[strings.ToLower(t)]
+					return bundleScope(t)
 				}
 			}
 		}

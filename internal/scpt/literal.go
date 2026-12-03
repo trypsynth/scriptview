@@ -48,14 +48,15 @@ func formatRealRounded(v float64) string {
 }
 
 // displayAppName renders an application alias's file name the way Script
-// Editor does on a stock Mac: by name for applications that ship with macOS,
-// and as the bare file name ("Foo.app") for ones it cannot find.
+// Editor does on the version of macOS imitated: by name for applications that
+// it finds, and as the bare file name ("Foo.app") for ones it cannot find.
+// The best mode names every application.
 func displayAppName(file string) string {
 	name := strings.TrimSuffix(file, ".app")
-	if renamed, ok := scopeAliases[name]; ok {
+	if renamed, ok := renamedApp(name); ok {
 		return renamed // macOS resolves the old name to the renamed app
 	}
-	if terms.systemApps[strings.ToLower(name)] || terms.dicts[name] != nil {
+	if appPresent(name) {
 		return name
 	}
 	return file
@@ -70,7 +71,7 @@ func descLiteral(d descRec) string {
 	if d.typ == "ldt " && len(d.data) == 8 {
 		secs := int64(binary.BigEndian.Uint64(d.data))
 		t := time.Unix(macEpoch.Unix()+secs, 0).UTC() // no Duration overflow for far dates
-		return "date " + quoteAS(t.Format("Monday, January 2, 2006 at 3:04:05\u202fPM"))
+		return "date " + quoteAS(t.Format("Monday, January 2, 2006 at 3:04:05"+dateSpace()+"PM"))
 	}
 	if d.typ == "alis" {
 		if path, ok := aliasPath(d.data); ok {

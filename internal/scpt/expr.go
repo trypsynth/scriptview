@@ -1125,7 +1125,7 @@ func (dc *decompState) indexExpr(n nodeRec) string {
 	if dc.osCode[n.children[0]] == "capp" {
 		if lit, ok := dc.nodes[n.children[1]]; ok && lit.typ == nodeLiteral {
 			if t, ok := dc.wrappedText(child0(lit)); ok {
-				if renamed, ok := scopeAliases[t]; ok {
+				if renamed, ok := renamedApp(t); ok {
 					return "application " + quoteAS(renamed)
 				}
 			}

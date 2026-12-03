@@ -54,9 +54,21 @@ A round trip also needs a full run after each change, not only a run of the fail
 The latest results, on macOS 26.5:
 
 - macOS scripts: all 163 match `osadecompile`, and all 163 give the same bytecode in a round trip.
-- GitHub: 12,117 of 12,143 match `osadecompile`, and 11,887 of 12,150 give the same bytecode in a round trip.
+- GitHub: 11,939 of 12,222 give the same bytecode in a round trip, on macOS 27. Of the 283 that don't, 200 don't compile on the test Mac.
 
-Of the 263 GitHub scripts that don't round-trip, about 130 were compiled by old versions of AppleScript and about 90 don't compile on the test Mac. The rest are single-script bugs.
+### Versions of macOS
+
+`osadecompile` prints some scripts differently on different versions of macOS. `tools/corpus/versions.py` runs `osadecompile` and `osacompile` on the GitHub set in virtual machines, with Cirrus Labs' images of macOS 12 to 26 and tart, and saves the output of each version. `osacapture` does the same on the Mac it runs on. With the outputs saved, a comparison with any version needs no virtual machine. On Apple silicon, macOS 12 is the oldest version that runs in a virtual machine.
+
+The results, with `--macos` and each version, of 12,107 scripts:
+
+| Version | Match |
+| --- | --- |
+| 12.5 | 12,086 |
+| 13.7, 14.8, 15.7, 26.6 | 12,098 |
+| 27.2 | 12,073 |
+
+The differences between the versions come from the apps that they ship and from a few changes to dictionaries and date formats. See [Applications](applications.md#versions). The printer itself is the same on all of them. On macOS 27, the test Mac had Xcode and other apps installed, which a new install lacks.
 
 Most of the remaining differences have causes outside scriptview:
 
