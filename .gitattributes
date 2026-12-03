@@ -2,3 +2,5 @@
 * text=auto eol=lf
 *.scpt binary
 *.scptd binary
+# This source tests CR LF line endings, so Git keeps its bytes.
+testdata/scripts/sdef_types.applescript -text
