@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- scriptview reads Automator workflows (`.workflow`) and applications that Automator made (`.app`). It lists the actions of the workflow in order. Under each Run AppleScript, Run JavaScript, and Run Shell Script action, it prints the script. For a shell script, it also gives the shell and how the script takes its input. Folders and disk images include workflows, and `-o` writes the listing of a workflow to a `.txt` file.
+- Action names print in the language of the Mac that saved the workflow.
+- The README has a section for each format, and the docs describe the Automator workflow format.
+
+### Fixed
+
+Run-only scripts print correctly in more cases:
+
+- `whose` clauses inside `a reference to`, and lists of `it`.
+- Script objects: a property that holds a copy of a script object, a script object defined in `on run`, globals used only inside script objects, and globals and locals in nested script objects.
+- `local` declarations in an explicit `on run` handler and in handlers with `given` parameters that take `true` or `false`.
+- `use` statements: after other declarations, between handlers, in the middle of a script, with code before a nested `use`, and with `delay` and `path to`.
+- `using terms from` inside `on run` and inside `tell` blocks, and `application id "…"` inside a handler.
+- `true` and `false` parameters print in their original order, in lists, and in patterns given to a handler.
+- `get` in comparisons, in `not (get x)`, in `set` of a property, and before `as`. `{key:x} of y`, one-item `{x} of y`, and one-item nested patterns.
+- `my (current date)`, a bare `it`, `its result`, and `my (call)` inside `tell` blocks. `its hours` and `its minutes`.
+- Range ends written as item references, `ASCII character` with an operator in its argument, labeled calls used as operands, `«class from»`, `error to (number)`, copies of records into patterns, and values that follow `to`.
+- `my (…)` works for every Standard Additions command that takes no direct parameter. Before, it worked for a fixed list of 16 commands.
+
 ## 0.5.0
 
 ### Added
