@@ -47,14 +47,10 @@ Options:
                         scriptview detects
   -o, --output DIR      write each result to a file in DIR, named after the
                         input, instead of printing it
-  --best                print the best AppleScript source that scriptview
-                        can: every app by its name, with the terms of every
-                        dictionary that scriptview has. This is the default
-                        on systems other than macOS.
-  --macos VERSION       print AppleScript as osadecompile does on a new
-                        install of this version of macOS: 12, 13, 14, 15,
-                        26, or 27. On a Mac, scriptview by default prints
-                        it as osadecompile does on that Mac, with its apps.
+  --macos VERSION       print AppleScript exactly as osadecompile does on a
+                        new install of this version of macOS (12, 13, 14,
+                        15, 26, or 27), for testing. Without it, scriptview
+                        names every app and uses every dictionary it has.
 `
 
 // version is set at build time for releases.
@@ -136,8 +132,6 @@ func parseArgs(args []string) (options, []string, error) {
 			} else {
 				opts.outDir = val
 			}
-		case "--best":
-			scpt.SetBest()
 		case "-h", "--help":
 			opts.cmd = "help"
 		case "-v", "--version":

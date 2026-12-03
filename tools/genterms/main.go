@@ -28,14 +28,14 @@ package main
 
 import (
 	"bytes"
-	"encoding/xml"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/trypsynth/scriptview/internal/scpt"
 )
 
 // sources lists dictionaries in priority order: earlier entries win when two
@@ -74,15 +74,6 @@ var sources = []struct{ scope, path string }{
 	{"Image Capture", "/System/Applications/Image Capture.app"},
 	{"Console", "/System/Applications/Utilities/Console.app"},
 	{"Xcode", "/Applications/Xcode.app"},
-}
-
-type node struct {
-	XMLName  xml.Name
-	Name     string `xml:"name,attr"`
-	Code     string `xml:"code,attr"`
-	Plural   string `xml:"plural,attr"`
-	Hidden   string `xml:"hidden,attr"`
-	Children []node `xml:",any"`
 }
 
 // webServiceScope holds the terminology of SOAP and XML-RPC servers.
@@ -138,11 +129,6 @@ func main() {
 			log.Printf("skip %s: %v", src.path, err)
 			continue
 		}
-		var root node
-		if err := xml.Unmarshal(data, &root); err != nil {
-			log.Printf("skip %s: %v", src.path, err)
-			continue
-		}
 		if src.scope != "" {
 			// Applications can be targeted by bundle identifier or by
 			// creator code: application id "com.apple.finder" / "MACS".
@@ -153,37 +139,13 @@ func main() {
 				}
 			}
 		}
-		var srcTerms []term
-		walk(root, "", func(kind, event string, n node) {
-			if kind == "d" && src.scope != "" {
-				return // only Standard Additions commands are sent to me: my (current date)
-			}
-			code := n.Code
-			if kind == "a" || kind == "E" {
-				code = event + "/" + n.Code
-			}
-			srcTerms = append(srcTerms, term{src.scope, kind, code, n.Name, n.Plural, n.Hidden == "yes"})
-		})
-		// Within one dictionary a code has a single name: its last visible
-		// definition, whatever its kind (Mail's dact is "smtp server" even
-		// where a property is meant).
-		lastName := map[string]string{}
-		for _, t := range srcTerms {
-			if (t.kind == "c" || t.kind == "p") && !t.hidden {
-				lastName[t.code] = t.name
-			}
+		sdefTerms, err := scpt.SdefTerms(data, src.scope != "")
+		if err != nil {
+			log.Printf("skip %s: %v", src.path, err)
+			continue
 		}
-		for _, t := range srcTerms {
-			name, visible := lastName[t.code]
-			if t.kind == "c" || t.kind == "p" {
-				if t.hidden && visible {
-					continue // a deprecated alias of a visible term
-				}
-				if visible && src.scope != "" {
-					t.name = name
-				}
-			}
-			add(t)
+		for _, t := range sdefTerms {
+			add(term{src.scope, t.Kind, t.Code, t.Name, t.Plural, t.Hidden})
 		}
 	}
 
@@ -301,95 +263,5 @@ func readSdef(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return expandIncludes(data, 0), nil
-}
-
-var includeRE = regexp.MustCompile(`<xi:include\s+href="file://(?:localhost)?([^"]+)"[^>]*/>`)
-var dictBodyRE = regexp.MustCompile(`(?s)<dictionary[^>]*>(.*)</dictionary>`)
-
-// expandIncludes inlines <xi:include href="file:///…sdef"/> elements with the
-// body of the referenced dictionary.
-func expandIncludes(data []byte, depth int) []byte {
-	if depth > 4 {
-		return data
-	}
-	return includeRE.ReplaceAllFunc(data, func(m []byte) []byte {
-		path := string(includeRE.FindSubmatch(m)[1])
-		inc, err := os.ReadFile(path)
-		if err != nil {
-			log.Printf("include %s: %v", path, err)
-			return nil
-		}
-		body := dictBodyRE.FindSubmatch(expandIncludes(inc, depth+1))
-		if body == nil {
-			return nil
-		}
-		return body[1]
-	})
-}
-
-func hasChild(n node, name string) bool {
-	for _, c := range n.Children {
-		if c.XMLName.Local == name {
-			return true
-		}
-	}
-	return false
-}
-
-// walk visits terminology-bearing elements. event is the enclosing command
-// code, for parameters.
-func walk(n node, event string, visit func(kind, event string, n node)) {
-	kind := ""
-	switch n.XMLName.Local {
-	case "class", "class-extension", "record-type", "value-type":
-		kind = "c"
-	case "property", "contents":
-		kind = "p"
-	case "command", "event":
-		kind = "v"
-	}
-	if kind != "" {
-		// <synonym code="…"/> gives a legacy code for the same term.
-		for _, c := range n.Children {
-			if c.XMLName.Local == "synonym" && c.Code != "" {
-				syn := n
-				syn.Code = c.Code
-				syn.Plural = ""
-				visit("s"+kind, "", syn) // legacy synonym: a last-resort name
-			}
-		}
-	}
-	if n.Hidden == "yes" {
-		// Everything inside a hidden class is hidden too.
-		for i := range n.Children {
-			n.Children[i].Hidden = "yes"
-		}
-	}
-	switch n.XMLName.Local {
-	case "class", "class-extension", "record-type", "value-type":
-		visit("c", "", n)
-	case "property", "contents":
-		visit("p", "", n)
-	case "enumeration":
-		event = n.Code // reused to carry the enumeration code to enumerators
-	case "enumerator":
-		visit("e", "", n)
-		if event != "" {
-			visit("E", event, n)
-		}
-	case "command", "event":
-		visit("v", "", n)
-		if !hasChild(n, "direct-parameter") {
-			visit("d", "", n)
-		}
-		event = n.Code
-	case "parameter":
-		if event != "" {
-			visit("a", event, n)
-		}
-	}
-	for _, c := range n.Children {
-		walk(c, event, visit)
-	}
+	return data, nil
 }

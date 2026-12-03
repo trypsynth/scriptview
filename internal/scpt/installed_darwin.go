@@ -1,0 +1,86 @@
+package scpt
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// On a Mac, scriptview reads the dictionaries of the applications installed
+// there, for the applications whose dictionaries it doesn't carry.
+
+var (
+	installedMu    sync.Mutex
+	installedDicts = map[string]*dict{}
+	installedIDs   = map[string]string{}
+)
+
+// installedDict returns the dictionary of the installed application name,
+// or nil when it isn't installed or has none.
+func installedDict(name string) *dict {
+	installedMu.Lock()
+	defer installedMu.Unlock()
+	if d, ok := installedDicts[name]; ok {
+		return d
+	}
+	var d *dict
+	if path := findApp(name); path != "" {
+		if out, err := exec.Command("sdef", path).Output(); err == nil && len(out) > 0 {
+			if ts, err := SdefTerms(out, true); err == nil {
+				d = dictFromSdef(ts)
+			}
+		}
+	}
+	installedDicts[name] = d
+	return d
+}
+
+// installedBundle returns the name of the installed application whose
+// bundle ID is id, or "".
+func installedBundle(id string) string {
+	installedMu.Lock()
+	defer installedMu.Unlock()
+	if name, ok := installedIDs[id]; ok {
+		return name
+	}
+	name := ""
+	if safeQuery(id) {
+		if path := spotlight("kMDItemCFBundleIdentifier == '" + id + "'"); path != "" {
+			name = strings.TrimSuffix(filepath.Base(path), ".app")
+		}
+	}
+	installedIDs[id] = name
+	return name
+}
+
+// findApp returns the path of the installed application name: in a folder
+// of applications, or wherever Spotlight finds it.
+func findApp(name string) string {
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{"/Applications", "/System/Applications", "/System/Applications/Utilities",
+		filepath.Join(home, "Applications"), "/System/Library/CoreServices"} {
+		p := filepath.Join(dir, name+".app")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if !safeQuery(name) {
+		return ""
+	}
+	return spotlight("kMDItemContentType == 'com.apple.application-bundle' && (kMDItemFSName == '" + name + ".app' || kMDItemDisplayName == '" + name + "')")
+}
+
+// safeQuery reports whether s can go in a Spotlight query between quotes.
+func safeQuery(s string) bool { return s != "" && !strings.ContainsAny(s, `'"\*`) }
+
+// spotlight returns the first file that the Spotlight query q finds.
+func spotlight(q string) string {
+	out, err := exec.Command("mdfind", q).Output()
+	if err != nil {
+		return ""
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return first
+}

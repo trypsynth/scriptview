@@ -468,50 +468,54 @@ func loadDicts(tsv string) termSet {
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		f := strings.Split(line, "\t")
-		if len(f) < 4 {
-			continue
-		}
-		d := t.dicts[f[0]]
-		if d == nil {
-			d = newDict()
-			t.dicts[f[0]] = d
-		}
-		code, name := normalizeCode(f[2]), f[3]
-		switch f[1] {
-		case "c":
-			d.classes[code] = name
-			if len(f) > 4 {
-				d.plurals[code] = f[4]
-			}
-		case "p":
-			d.props[code] = name
-		case "e":
-			d.enums[code] = name
-		case "v":
-			d.events[code] = name
-		case "d":
-			d.noDirect[code] = true
-		case "a":
-			d.params[code] = name
-		case "E":
-			d.qenums[code] = name
-		case "b":
-			t.bundleScopes[strings.ToLower(code)] = f[0]
-		case "n":
-			t.systemApps[strings.ToLower(code)] = true
-		case "x":
-			t.unpiped[code] = true
-		case "y":
-			t.unpiped[code] = true
-			t.typeNames[code] = true
-		case "sc", "sp":
-			t.synonymTerms[code] = name
-		case "sv":
-			t.synonymEvents[code] = name
-		}
+		t.addTerm(strings.Split(line, "\t"))
 	}
 	return t
+}
+
+// addTerm adds one line of terms.tsv, split at its tabs, to t.
+func (t *termSet) addTerm(f []string) {
+	if len(f) < 4 {
+		return
+	}
+	d := t.dicts[f[0]]
+	if d == nil {
+		d = newDict()
+		t.dicts[f[0]] = d
+	}
+	code, name := normalizeCode(f[2]), f[3]
+	switch f[1] {
+	case "c":
+		d.classes[code] = name
+		if len(f) > 4 && f[4] != "" {
+			d.plurals[code] = f[4]
+		}
+	case "p":
+		d.props[code] = name
+	case "e":
+		d.enums[code] = name
+	case "v":
+		d.events[code] = name
+	case "d":
+		d.noDirect[code] = true
+	case "a":
+		d.params[code] = name
+	case "E":
+		d.qenums[code] = name
+	case "b":
+		t.bundleScopes[strings.ToLower(code)] = f[0]
+	case "n":
+		t.systemApps[strings.ToLower(code)] = true
+	case "x":
+		t.unpiped[code] = true
+	case "y":
+		t.unpiped[code] = true
+		t.typeNames[code] = true
+	case "sc", "sp":
+		t.synonymTerms[code] = name
+	case "sv":
+		t.synonymEvents[code] = name
+	}
 }
 
 // termKind selects which namespaces a lookup searches, in order.

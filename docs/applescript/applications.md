@@ -30,13 +30,12 @@ tell application "Firefox.app"
 
 The first line found Safari. The second looked for Firefox and didn't find it. The same script prints differently on different Macs.
 
-When it imitates `osadecompile`, scriptview names apps this way:
+By default, scriptview prints every app by name, with every dictionary that it has. On a Mac, for an app whose dictionary scriptview doesn't carry, it looks for the app in the folders of applications and then with Spotlight (`mdfind`), and reads its dictionary with `sdef`. It finds an app that `application id "…"` names the same way, by its bundle ID.
 
-- Apps that ship with the version of macOS print by name. `tools/genterms` saves the list for macOS 26, and `internal/scpt/macos.go` holds the apps that other versions add or lack.
-- On a Mac, unless `--macos` names a version, scriptview checks whether the app is at the path in the alias. If it isn't, scriptview asks Spotlight (`mdfind`) for an app with that file name, because macOS finds apps that have moved. If either check succeeds, the app prints by name.
+With `--macos`, scriptview imitates `osadecompile` on a new install of that version:
+
+- Apps that ship with the version print by name. `tools/genterms` saves the list for macOS 26, and `internal/scpt/macos.go` holds the apps that other versions add or lack.
 - Other apps print by file name, and their terms as raw codes, even when scriptview has their dictionary. Xcode isn't part of macOS, so on a new install `osadecompile` prints `application "Xcode.app"` and `«class proj»`.
-
-In its best mode, the default off a Mac, scriptview prints every app by name, with every dictionary it has.
 
 ### Versions
 

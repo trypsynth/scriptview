@@ -220,7 +220,10 @@ func (dc *decompState) scopeDict(scope string) *dict {
 	if !appPresent(scope) {
 		return nil
 	}
-	return dc.dictSet()[dictName(scope)]
+	if d := dc.dictSet()[dictName(scope)]; d != nil || macOS != 0 {
+		return d
+	}
+	return installedDict(scope)
 }
 
 // inScope returns the dictionaries to search, innermost tell target first,

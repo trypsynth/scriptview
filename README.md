@@ -53,14 +53,11 @@ scriptview -e korean MyScript.scpt
 
 ## AppleScript
 
-Give scriptview a compiled script (`.scpt`), a script bundle (`.scptd`), or an applet (`.app`), and it prints the source. On a Mac you can do this with `osadecompile`. scriptview tries to print exactly what `osadecompile` prints, line for line.
+Give scriptview a compiled script (`.scpt`), a script bundle (`.scptd`), or an applet (`.app`), and it prints the source. On a Mac you can do this with `osadecompile`, and scriptview prints the same code, laid out the same way, line for line.
 
-What `osadecompile` prints depends on the Mac: on which version of macOS it runs, and on which apps are installed. So scriptview has two modes:
+Where `osadecompile` can't find an app that a script uses, scriptview prints better source. `osadecompile` then prints the app's file name and raw codes, such as `application "Xcode.app"` and `every «class proj»`. scriptview prints every app by its name, with the terms of every dictionary that it has, the same on any system: `application "Xcode"` and `every project`. It carries the dictionaries of the apps that ship with macOS, and of a few others, such as Xcode. On a Mac, it also reads the dictionaries of the apps installed there. A renamed app keeps the name that the script uses, such as `System Preferences`, with its new app's terms.
 
-- On a Mac, it prints a script as that Mac's `osadecompile` does. It checks which of the script's apps are installed, as `osadecompile` does.
-- On other systems, it prints the best source it can. Every app prints by its name, such as `application "Firefox"`, and gets the terms of every dictionary that scriptview has, such as Xcode's. A renamed app keeps the name that the script uses, such as `System Preferences`, with its new app's terms. Add `--best` to get this mode on a Mac too.
-
-To imitate a new install of one version of macOS instead, add `--macos` and the version: 12, 13, 14, 15, 26, or 27. The versions differ in which apps they ship, so `osadecompile` on macOS 12 prints `application "System Preferences"`, macOS 13 to 26 print `application "System Settings"` for the same script, and macOS 27 prints `application "System Preferences.app"`, because it no longer finds the app.
+For testing, `--macos` and a version (12, 13, 14, 15, 26, or 27) make scriptview print exactly what `osadecompile` prints on a new install of that version. The versions differ in which apps they ship: for the same script, `osadecompile` on macOS 12 prints `application "System Preferences"`, macOS 13 to 26 print `application "System Settings"`, and macOS 27 prints `application "System Preferences.app"`, because it no longer finds the app.
 
 It also reads JavaScript for Automation (JXA) scripts and `.scpt` files that hold plain text.
 

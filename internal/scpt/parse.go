@@ -656,12 +656,6 @@ func aliasAt(blob []byte, i int) (string, bool) {
 			name = decodeUTF16BE(u[2 : 2+2*n])
 		}
 	}
-	// Script Editor names an application it can find by its display name,
-	// like the applications that ship with macOS.
-	if hostLookups && appInstalled(blob[i+4:], name) {
-		name = strings.TrimSuffix(name, ".app")
-		appSearchFound(name)
-	}
 	return name, true
 }
 

@@ -3,7 +3,6 @@ package scpt
 import (
 	"fmt"
 	"strings"
-	"sync"
 )
 
 // osadecompile prints a script differently on different versions of macOS,
@@ -11,10 +10,10 @@ import (
 // tables come from comparing osadecompile's output for the same 12,107
 // scripts on macOS 12, 13, 14, 15, 26, and 27 (see docs/applescript/testing.md).
 //
-// scriptview has two modes. It can imitate osadecompile on one version of
-// macOS: on a Mac, by default, the Mac it runs on, with its applications. Or
-// it can print the best source it can, which it does by default elsewhere:
-// every application by its name, with every dictionary that scriptview has.
+// By default scriptview prints the best source it can: every application by
+// its name, with every dictionary that scriptview has and, on a Mac, the
+// dictionaries of the applications installed there. For testing, it can
+// imitate osadecompile on a new install of one version of macOS instead.
 
 // MacOSVersions lists the major versions of macOS that scriptview can
 // imitate, oldest first.
@@ -24,25 +23,11 @@ var MacOSVersions = []int{12, 13, 14, 15, 26, 27}
 // best mode follows where the versions differ.
 const newestDicts = 26
 
-var (
-	// macOS is the major version whose osadecompile scriptview imitates, or
-	// 0 for the best mode.
-	macOS = 0
-	// hostLookups is whether scriptview asks this Mac which applications are
-	// installed, as osadecompile does. It is off when a version is chosen,
-	// which imitates a new install of that version.
-	hostLookups = false
-	// hostApps holds the applications that a lookup found on this Mac.
-	hostApps   = map[string]bool{}
-	hostAppsMu sync.Mutex
-)
+// macOS is the major version whose osadecompile scriptview imitates, or 0
+// for the best mode.
+var macOS = 0
 
-func init() {
-	if v := hostMacOS(); v != 0 {
-		macOS, hostLookups = nearestMacOS(v), true
-	}
-	applyMacOS()
-}
+func init() { applyMacOS() }
 
 // SetMacOS makes scriptview print scripts as osadecompile does on a new
 // install of macOS version v, such as 14 or 26, whatever Mac it runs on.
@@ -50,7 +35,7 @@ func init() {
 func SetMacOS(v int) error {
 	for _, m := range MacOSVersions {
 		if m == v {
-			macOS, hostLookups = v, false
+			macOS = v
 			applyMacOS()
 			return nil
 		}
@@ -58,12 +43,10 @@ func SetMacOS(v int) error {
 	return fmt.Errorf("unknown macOS version %d (scriptview knows %s)", v, versionList())
 }
 
-// SetBest makes scriptview print the best source it can, instead of
-// imitating osadecompile: every application by its name, with the terms of
-// every dictionary that scriptview has. It affects every script read
-// afterward.
+// SetBest makes scriptview print the best source it can again, after
+// SetMacOS.
 func SetBest() {
-	macOS, hostLookups = 0, false
+	macOS = 0
 	applyMacOS()
 }
 
@@ -94,18 +77,6 @@ func versionList() string {
 	return strings.Join(s, ", ")
 }
 
-// nearestMacOS returns the known version closest to v from below, or the
-// oldest one.
-func nearestMacOS(v int) int {
-	best := MacOSVersions[0]
-	for _, m := range MacOSVersions {
-		if m <= v {
-			best = m
-		}
-	}
-	return best
-}
-
 // dictVersion is the version whose dictionaries apply: the one imitated, or
 // the newest in the best mode.
 func dictVersion() int {
@@ -113,19 +84,6 @@ func dictVersion() int {
 		return newestDicts
 	}
 	return macOS
-}
-
-// appSearchFound records that a lookup found the application name on this Mac.
-func appSearchFound(name string) {
-	hostAppsMu.Lock()
-	hostApps[name] = true
-	hostAppsMu.Unlock()
-}
-
-func hostFound(name string) bool {
-	hostAppsMu.Lock()
-	defer hostAppsMu.Unlock()
-	return hostApps[name]
 }
 
 // span is a range of major versions; to is 0 for no upper bound.
@@ -184,16 +142,16 @@ func dictName(name string) string {
 }
 
 // appPresent reports whether osadecompile finds the application name, given
-// without .app: one that ships with the version imitated, or one that a
-// lookup found on this Mac. In the best mode every application is present.
+// without .app, on a new install of the version imitated. In the best mode
+// every application is present.
 func appPresent(name string) bool {
 	if macOS == 0 {
 		return true
 	}
 	if s, ok := appSpans[name]; ok {
-		return s.has(macOS) || hostFound(name)
+		return s.has(macOS)
 	}
-	return terms.systemApps[strings.ToLower(name)] || hostFound(name)
+	return terms.systemApps[strings.ToLower(name)]
 }
 
 // codeSpans gives the versions on which a creator code still finds its
@@ -208,6 +166,9 @@ func bundleScope(id string) string {
 		return ""
 	}
 	scope := terms.bundleScopes[strings.ToLower(id)]
+	if scope == "" && macOS == 0 {
+		return installedBundle(id)
+	}
 	for old, shared := range sharedDicts {
 		if shared == scope && !appPresent(scope) && appPresent(old) {
 			return old
