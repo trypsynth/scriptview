@@ -24,7 +24,7 @@ Probes only find what you think to test. To find the rest, scriptview is compare
 - The compiled scripts that ship with macOS, in `/Library/Scripts` and `/System/Library`. macOS 26 has 163.
 - Scripts from the 4,535 repositories that GitHub lists as AppleScript, found with `gh search repos --language=AppleScript`, with one search for each year of creation. The `.applescript` files are compiled on a Mac, and the `.scpt` files that the repositories contain are added. With duplicates removed, the set has 14,878 files, of which 2,621 are plain text saved as `.scpt`. Two repositories that collect AppleScript malware are left out: the macOS malware scanner flags their files, and they add nothing that the other scripts don't cover.
 
-These scripts belong to their authors, so they aren't in the repository. You can build your own set with the tools described here.
+These scripts belong to their authors, so they aren't in the repository. `tools/corpus/collect_scripts.py` builds the same kind of set: it runs the searches, downloads the files, compiles the sources, and writes a list of the distinct files for the tools described here. Pass `--skip` with the names of repositories to leave out.
 
 ### Comparing with osadecompile
 
