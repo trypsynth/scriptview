@@ -1,0 +1,8 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+on run
+	set x to 1
+	using terms from application "Finder"
+		set y to 2
+	end using terms from
+end run

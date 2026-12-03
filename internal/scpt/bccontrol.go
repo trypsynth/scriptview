@@ -415,7 +415,7 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 	// propOf returns (property ref, x, target) for `set target to prop of x`.
 	propOf := func(stmt nodeID) (nodeID, nodeID, nodeID, bool) {
 		set := b.out.nodes[child0(b.out.nodes[stmt])]
-		if set.typ != nodeSet || len(set.children) != 2 {
+		if (set.typ != nodeSet && set.typ != nodeCopy) || len(set.children) != 2 {
 			return 0, 0, 0, false
 		}
 		ref := b.out.nodes[set.children[0]]
@@ -443,7 +443,8 @@ func (bh *bcHandler) foldDestructuringOnce(stmts []nodeID) []nodeID {
 			if j < len(stmts) && bh.isValue(stmts[j], x) {
 				// set {year:y, month:m} to d, or set {text:t} to d: a plain
 				// set leaves no value behind.
-				out = append(out, b.node(nodeLine, b.node(nodeSet, x, b.node(nodeRecord, b.cells(keys, targets)))))
+				verb := b.out.nodes[child0(b.out.nodes[stmts[i]])].typ
+				out = append(out, b.node(nodeLine, b.node(verb, x, b.node(nodeRecord, b.cells(keys, targets)))))
 				i = j
 				continue
 			}

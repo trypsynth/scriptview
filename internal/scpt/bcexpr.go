@@ -197,7 +197,7 @@ func (bh *bcHandler) positionalCall(in instr, stack *[]stackVal) (nodeID, error)
 	if target.it {
 		return call, nil
 	}
-	n := nodeRec{typ: nodeOf, children: []nodeID{call, target.id}, flags: flagPossessive}
+	n := nodeRec{typ: nodeOf, children: []nodeID{call, b.stmtValue(target)}, flags: flagPossessive}
 	if b.out.nodes[target.id].typ == nodeMe {
 		n.flags = flagAltSyntax // my call()
 	}

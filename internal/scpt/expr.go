@@ -620,13 +620,30 @@ func (dc *decompState) joinItems(ref nodeID) string {
 			sb.WriteString(", ")
 		}
 		if cell[0] > 0 {
-			sb.WriteString(dc.expr(cell[0]))
+			sb.WriteString(dc.listItem(cell[0], cell[1]))
 		} else if dc.resolvable(cell[0]) {
 			sb.WriteString(dc.name(cell[0]))
 		}
 		ref = cell[1]
 	}
 	return sb.String()
+}
+
+// listItem renders an item of a list or argument list, with the rest of the
+// chain after it: {(f with a), b}, where with a, b would be two flags.
+func (dc *decompState) listItem(id, rest nodeID) string {
+	item := dc.expr(id)
+	if dc.fromBytecode && rest > 0 && dc.hasFlags(id) {
+		return "(" + item + ")"
+	}
+	return item
+}
+
+// hasFlags reports whether id is a call with a true or false parameter.
+func (dc *decompState) hasFlags(id nodeID) bool {
+	return (dc.isCommand(id) || dc.isLabeledCall(id)) && slices.ContainsFunc(dc.cells(child(dc.nodes[id], 2)), func(cell []nodeID) bool {
+		return dc.boolLit(cell[1]) != ""
+	})
 }
 
 // argChain walks a paramMap linked list collecting argument expressions.
@@ -641,7 +658,7 @@ func (dc *decompState) argChain(ref nodeID) []string {
 		}
 		headID, tail := entry[0], entry[1]
 		if headID > 0 {
-			if a := dc.expr(headID); a != "" {
+			if a := dc.listItem(headID, tail); a != "" {
 				args = append(args, a)
 			}
 		} else if headID < 0 {

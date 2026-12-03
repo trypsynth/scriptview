@@ -871,7 +871,11 @@ func (s *bcSim) simStack(in instr) error {
 		if len(s.stack) == 0 {
 			return errUnsupported{in, "dup on empty stack"}
 		}
-		s.stack[len(s.stack)-1].gotten = false // evaluated once for a destructuring set
+		top := &s.stack[len(s.stack)-1]
+		if s.pc+2 < len(bh.prog) && bh.prog[s.pc+2].name == "GCSwap" {
+			top.id = b.stmtValue(*top) // text 1 thru 2 of (get name)
+		}
+		top.gotten = false // evaluated once for a destructuring set
 		s.stack = append(s.stack, s.stack[len(s.stack)-1])
 	case "Return":
 		if in.off+in.size == len(bh.h.code) {

@@ -108,7 +108,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					// with no statements has no run handler.
 					// A script object in the code was written in on run too: at
 					// the top level it would be a property.
-					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) && !definesScript(h) {
+					if k := len(body); k > 0 && !b.isBlankLine(body[k-1]) && !definesScript(h) && !b.hasUsingTerms(body) {
 						runBody = body
 						continue
 					}
@@ -247,6 +247,14 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		}
 	}
 	return items, nil
+}
+
+// hasUsingTerms reports whether stmts has a using terms from block. At the top
+// level of a script it compiles to nothing, so its code was in on run.
+func (b *bcBuilder) hasUsingTerms(stmts []nodeID) bool {
+	return slices.ContainsFunc(stmts, func(s nodeID) bool {
+		return b.out.nodes[child0(b.out.nodes[s])].typ == nodeUsingTerms
+	})
 }
 
 // definesScript reports whether a handler's code stores a named script
