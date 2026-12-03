@@ -767,7 +767,7 @@ func (s *bcSim) simScriptObject(in instr) error {
 			return errUnsupported{in, "handler literal"}
 		}
 		b.scopes = append(b.scopes, bh.h.vars) // one level up from the new handler
-		def, err := b.handlerDef(h, blk)
+		def, err := b.handlerDef(h, blk, false)
 		b.scopes = b.scopes[:len(b.scopes)-1]
 		if err != nil {
 			return err

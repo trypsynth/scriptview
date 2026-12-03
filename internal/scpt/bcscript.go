@@ -118,7 +118,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 					items = append(items, b.node(nodeLine, b.node(nodeProperty, b.keyRef(name), b.node(nodeVar, b.keyRef(prev)))))
 					continue
 				}
-				def, err := b.handlerDef(h, e)
+				def, err := b.handlerDef(h, e, top)
 				if err != nil {
 					return nil, err
 				}
@@ -381,7 +381,7 @@ func (b *bcBuilder) nestedEntries(entries []fasValue) []fasValue {
 const (
 	bodyInit = iota // a script object's own code: its variables are properties
 	bodyHandler
-	bodyRun // the implicit run handler: its undeclared variables are global
+	bodyRun // a run handler: its undeclared variables are global
 )
 
 func (b *bcBuilder) handlerBody(h handlerCode, kind int) ([]nodeID, error) {
@@ -521,8 +521,12 @@ func (bh *bcHandler) localDecl(run bool) nodeID {
 }
 
 // handlerDef builds an 'i' handler definition node.
-func (b *bcBuilder) handlerDef(h handlerCode, blk *fasBlock) (nodeID, error) {
-	stmts, err := b.handlerBody(h, bodyHandler)
+func (b *bcBuilder) handlerDef(h handlerCode, blk *fasBlock, top bool) (nodeID, error) {
+	kind := bodyHandler
+	if c, ok := h.name.(fasCode); ok && c.code == "aevtoapp" && top {
+		kind = bodyRun
+	}
+	stmts, err := b.handlerBody(h, kind)
 	if err != nil {
 		return 0, err
 	}
