@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trypsynth/scriptview/internal/automator"
 	"github.com/trypsynth/scriptview/internal/classic"
 	"github.com/trypsynth/scriptview/internal/hfs"
 	"github.com/trypsynth/scriptview/internal/hypercard"
@@ -22,12 +23,13 @@ import (
 const helpText = `Usage: scriptview [command] [options] <file or folder>...
 
 A file can be a compiled AppleScript (.scpt), a script bundle (.scptd),
-an applet (.app), a HyperCard stack, or a SuperCard project or
-standalone. With no command, scriptview prints the file's source: the
-decompiled AppleScript, or every script in the stack or project. Given a
+an applet (.app), an Automator workflow (.workflow or .app), a HyperCard
+stack, or a SuperCard project or standalone. With no command, scriptview
+prints the file's source: the decompiled AppleScript, the workflow's
+actions and scripts, or every script in the stack or project. Given a
 folder or a classic Mac disk image (HFS or HFS+, such as a .dsk, .img,
-.toast, or .iso file), it finds every script, stack, and project inside,
-and prints each one after a line with its path.
+.toast, or .iso file), it finds every script, workflow, stack, and
+project inside, and prints each one after a line with its path.
 
 Commands:
   decompile   print the reconstructed AppleScript source
@@ -228,7 +230,7 @@ func walk(opts options, root string) int {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, path)
-		rel = filepath.Join(filepath.Base(root), rel)
+		rel = workflowName(filepath.Join(filepath.Base(root), rel))
 		if vols, closer, err := openImage(path); vols != nil {
 			status = max(status, walkImage(opts, path, rel, vols, 0))
 			closer.Close()
@@ -255,6 +257,18 @@ func walk(opts options, root string) int {
 		status = 1
 	}
 	return status
+}
+
+// workflowName maps the path of a workflow's document.wflow to the path of
+// its bundle, which names its output: Rename.workflow.txt.
+func workflowName(rel string) string {
+	for _, f := range bundleFiles[1:] {
+		suffix := string(filepath.Separator) + filepath.Join(f...)
+		if strings.HasSuffix(rel, suffix) {
+			return strings.TrimSuffix(rel, suffix)
+		}
+	}
+	return rel
 }
 
 // maxSize is the largest file or fork that a walk reads. Scripts and
@@ -426,6 +440,9 @@ func emit(opts options, path, rel, out, ext string, header bool) error {
 // a plain-text file named .scpt decompiles to itself, and a file the
 // command doesn't apply to is a usage error, not errSkip.
 func runClassic(opts options, file classic.File, path string, explicit bool) (out, ext string, err error) {
+	if automator.IsWorkflow(file.Data) {
+		return runWorkflow(opts, file, explicit)
+	}
 	if stack, ok := stackFile(file); ok {
 		return runStack(opts, stack, explicit)
 	}
@@ -476,17 +493,28 @@ func notFor(explicit bool, msg string) error {
 	return errSkip
 }
 
-// isBundle reports whether a folder is a script bundle or applet, which
-// scriptview reads as its main script.
-func isBundle(path string) bool {
-	_, err := os.Stat(filepath.Join(path, "Contents", "Resources", "Scripts", "main.scpt"))
-	return err == nil
+// bundleFiles are the files that a script bundle, an applet, an Automator
+// application, or a workflow keeps its script or workflow in. Workflows
+// made before Mac OS X 10.7 keep theirs in Resources.
+var bundleFiles = [][]string{
+	{"Contents", "Resources", "Scripts", "main.scpt"},
+	{"Contents", "document.wflow"},
+	{"Contents", "Resources", "document.wflow"},
 }
 
-// scriptPath maps a script bundle or applet folder to its main script.
+// isBundle reports whether a folder is a script bundle, an applet, or a
+// workflow, which scriptview reads as its main script or workflow.
+func isBundle(path string) bool {
+	return scriptPath(path) != path
+}
+
+// scriptPath maps a bundle folder to its main script or workflow.
 func scriptPath(path string) string {
-	if isBundle(path) {
-		return filepath.Join(path, "Contents", "Resources", "Scripts", "main.scpt")
+	for _, f := range bundleFiles {
+		p := filepath.Join(append([]string{path}, f...)...)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
 	}
 	return path
 }
@@ -495,6 +523,19 @@ func scriptPath(path string) string {
 // output is named after the bundle.
 func bundleName(path string) string {
 	return strings.TrimRight(path, string(filepath.Separator))
+}
+
+// runWorkflow runs the command on an Automator workflow: its actions, and
+// the scripts that its script actions run.
+func runWorkflow(opts options, f classic.File, explicit bool) (out, ext string, err error) {
+	if opts.cmd != "decompile" {
+		return "", "", notFor(explicit, opts.cmd+" doesn't work on Automator workflows")
+	}
+	w, err := automator.Parse(f.Data)
+	if err != nil {
+		return "", "", err
+	}
+	return w.Listing(), ".txt", nil
 }
 
 // stackFile returns f as a HyperCard stack, unwrapping MacBinary, BinHex,

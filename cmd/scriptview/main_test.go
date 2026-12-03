@@ -139,3 +139,45 @@ func TestFileName(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkflows finds Automator workflows in a folder, in .workflow
+// bundles old and new and in an Automator application, names each result
+// after its bundle, and reads a bundle given itself.
+func TestWorkflows(t *testing.T) {
+	wflow, err := os.ReadFile("../../internal/automator/testdata/document.wflow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../../internal/automator/testdata/document.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := t.TempDir()
+	for _, name := range []string{"Rename.workflow/Contents/document.wflow", "Old.workflow/Contents/Resources/document.wflow", "Tool.app/Contents/document.wflow"} {
+		p := filepath.Join(in, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, wflow, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := t.TempDir()
+	if s := run(options{cmd: "decompile", outDir: out}, []string{in}); s != 0 {
+		t.Fatalf("status %d", s)
+	}
+	base := filepath.Base(in)
+	for _, name := range []string{"Old.workflow.txt", "Rename.workflow.txt", "Tool.txt"} {
+		got, err := os.ReadFile(filepath.Join(out, base, name))
+		if err != nil || string(got) != string(want) {
+			t.Errorf("%s: %v\n%s", name, err, got)
+		}
+	}
+	out = t.TempDir()
+	if s := run(options{cmd: "decompile", outDir: out}, []string{filepath.Join(in, "Rename.workflow") + string(filepath.Separator)}); s != 0 {
+		t.Fatalf("bundle: status %d", s)
+	}
+	if got, err := os.ReadFile(filepath.Join(out, "Rename.workflow.txt")); err != nil || string(got) != string(want) {
+		t.Errorf("bundle: %v\n%s", err, got)
+	}
+}

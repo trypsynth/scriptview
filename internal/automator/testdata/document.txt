@@ -1,0 +1,26 @@
+-- Automator Quick Action
+
+-- 1. Get Specified Finder Items
+
+-- 2. Run AppleScript
+on run {input, parameters}
+	if (count of input) < 1 then return input
+	display dialog "Files: " & (count of input) & " «ok» — done"
+	return input
+end run
+
+-- 3. Run Shell Script (shell: /bin/zsh, pass input: as arguments)
+for f in "$@"
+do
+	echo "$f" | sed -e 's/&/and/' > /tmp/out.txt
+done
+
+-- 4. Set Value of Variable
+
+-- 5. Run JavaScript
+function run(input, parameters) {
+	return input.filter(x => x.length > 0 && x !== "");
+}
+
+-- 6. Run Shell Script (shell: /bin/bash, pass input: to stdin)
+cat
