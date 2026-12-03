@@ -140,6 +140,9 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 		// was written out: my POSIX file x.
 		return part, nil
 	}
+	if kind == 4 && b.out.nodes[container.id].typ == nodeMe && b.out.osCode[bh.keyOf(cls.id)] == "capp" {
+		return part, nil // application id "x" is always of me
+	}
 	if cn := b.out.nodes[container.id]; kind == 3 && cn.typ == nodeMe && b.out.osCode[bh.keyOf(cls.id)] == "psxf" {
 		id := b.node(nodeOf, part, container.id)
 		b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flagAltSyntax, children: []nodeID{part, container.id}} // my POSIX file x

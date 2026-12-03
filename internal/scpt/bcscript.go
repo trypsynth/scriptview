@@ -64,6 +64,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	var items, uses []nodeID
 	var runBody []nodeID
 	usePos := 0
+	var afterUse []handlerCode
 	written := map[string]bool{} // the script objects this scope defines
 	// The compiler puts the implicit run handler after every other handler,
 	// so a run handler anywhere else was written out: on run.
@@ -85,6 +86,9 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		var name fasValue
 		if i < len(names) {
 			name = names[i]
+		}
+		if n, ok := name.(string); ok && isScript(entry) && !(top && globalNames[strings.ToLower(n)]) {
+			b.prior[strings.ToLower(n)] = true
 		}
 		switch e := entry.(type) {
 		case *fasBlock:
@@ -172,6 +176,11 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 			uses = b.useStatements(entry)
 			b.hidesAdditions = b.hidesAdditions || !top && !b.usesAdditions(uses)
 			usePos = len(items)
+			for _, later := range b.nestedEntries(table[2+i+1:]) {
+				if h, ok := b.src.handlerFrom(later); ok {
+					afterUse = append(afterUse, h)
+				}
+			}
 			continue
 		}
 		if c, ok := name.(fasCode); ok && c.code == "pare" && entry == nil {
@@ -215,7 +224,7 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	}
 	// A use after other declarations stays there: its entry's place in
 	// the name table sets the index of every name after it.
-	if usePos > 0 && len(uses) > 0 && (b.usesAdditions(uses) || !b.callsAdditions()) {
+	if usePos > 0 && len(uses) > 0 && (b.usesAdditions(uses) || !b.callAdditions(afterUse)) {
 		items = slices.Concat(items[:usePos], uses, []nodeID{b.node(nodeLine)}, items[usePos:])
 		uses = nil
 	}
@@ -247,6 +256,12 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 		}
 	}
 	return items, nil
+}
+
+// isScript reports whether a table entry is a script object.
+func isScript(entry fasValue) bool {
+	blk, ok := entry.(*fasBlock)
+	return ok && blk.kind == 15
 }
 
 // hasUsingTerms reports whether stmts has a using terms from block. At the top
@@ -286,7 +301,6 @@ var coreAdditions = map[string]bool{
 	"gtqpchlt": true, // choose from list
 	"sysodela": true, // delay
 	"sysonfo4": true, // info for
-	"earsffdr": true, // path to
 	"sysorpth": true, // path to resource
 	"rdwrclos": true, // close access
 	"sysodsct": true, // run script
@@ -296,7 +310,11 @@ var coreAdditions = map[string]bool{
 // callsAdditions reports whether the script calls a Standard Additions
 // command that a use leaving out the additions would hide.
 func (b *bcBuilder) callsAdditions() bool {
-	for _, h := range b.src.allHandlers() {
+	return b.callAdditions(b.src.allHandlers())
+}
+
+func (b *bcBuilder) callAdditions(handlers []handlerCode) bool {
+	for _, h := range handlers {
 		for _, lit := range h.literals {
 			if c, ok := lit.(fasCode); ok && c.kind == osKindEvent && b.src.dictSet()[""].events[c.code] != "" && !coreAdditions[c.code] {
 				return true
@@ -334,14 +352,21 @@ func (b *bcBuilder) globalAccesses(entries []fasValue) map[string]bool {
 // as globals without one, but a handler only with a declaration.
 func (b *bcBuilder) globals(entries []fasValue) []nodeID {
 	seen := map[string]bool{"result": true, "applescript": true}
+	topLevel := map[*fasBlock]bool{}
+	for _, entry := range entries {
+		if blk, ok := entry.(*fasBlock); ok {
+			topLevel[blk] = true
+		}
+	}
 	var out []nodeID
 	for _, entry := range b.nestedEntries(entries) {
 		h, ok := b.src.handlerFrom(entry)
 		if !ok {
 			continue
 		}
-		if c, ok := h.name.(fasCode); ok && c.code == "aevtoapp" {
-			continue // a run handler's variables are globals anyway
+		blk, _ := entry.(*fasBlock)
+		if c, ok := h.name.(fasCode); ok && c.code == "aevtoapp" && topLevel[blk] {
+			continue // the script's own run handler: its variables are globals anyway
 		}
 		prog, _ := disassemble(h.code)
 		for _, in := range prog {

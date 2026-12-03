@@ -123,7 +123,7 @@ func (bh *bcHandler) tellStmt(pc int, stack *[]stackVal) (nodeID, int, bool, err
 	if value != 0 {
 		stmts = append(stmts, b.node(nodeLine, value))
 	}
-	stmts = bh.foldDestructuring(stmts)
+	stmts = bh.usingTermsBlocks(bh.foldDestructuring(stmts))
 	if j-2 > pc && bh.blankTail(j) {
 		stmts = append(stmts, b.node(nodeLine)) // a blank line before end tell
 	}

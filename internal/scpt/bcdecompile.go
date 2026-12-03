@@ -2,6 +2,7 @@ package scpt
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -767,7 +768,15 @@ func (s *bcSim) simScriptObject(in instr) error {
 			return errUnsupported{in, "handler literal"}
 		}
 		b.scopes = append(b.scopes, bh.h.vars) // one level up from the new handler
+		saved := b.prior
+		b.prior = maps.Clone(saved)
+		for _, p := range bh.prog[:s.pc] {
+			if strings.HasPrefix(p.name, "PopVariable") {
+				b.prior[strings.ToLower(bh.h.vars[p.args[len(p.args)-1]])] = true // a property of the script object
+			}
+		}
 		def, err := b.handlerDef(h, blk, false)
+		b.prior = saved
 		b.scopes = b.scopes[:len(b.scopes)-1]
 		if err != nil {
 			return err

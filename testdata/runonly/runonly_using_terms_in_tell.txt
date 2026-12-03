@@ -1,0 +1,7 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+tell application "Finder"
+	using terms from application "Finder"
+		get name of every Finder window
+	end using terms from
+end tell
