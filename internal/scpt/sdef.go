@@ -160,29 +160,3 @@ func walkSdef(n sdefNode, event string, visit func(kind, event string, n sdefNod
 		walkSdef(c, event, visit)
 	}
 }
-
-// dictFromSdef builds a dictionary from an application's terms.
-func dictFromSdef(ts []SdefTerm) *dict {
-	set := termSet{
-		dicts: map[string]*dict{}, bundleScopes: map[string]string{},
-		unpiped: map[string]bool{}, typeNames: map[string]bool{},
-		synonymTerms: map[string]string{}, synonymEvents: map[string]string{},
-		systemApps: map[string]bool{},
-	}
-	for _, t := range ts {
-		if t.Hidden && set.dicts["app"] != nil {
-			// A hidden term never replaces a visible one, as in genterms.
-			d := set.dicts["app"]
-			code := normalizeCode(t.Code)
-			if (t.Kind == "c" && d.classes[code] != "") || (t.Kind == "p" && d.props[code] != "") ||
-				(t.Kind == "e" && d.enums[code] != "") || (t.Kind == "v" && d.events[code] != "") {
-				continue
-			}
-		}
-		set.addTerm([]string{"app", t.Kind, t.Code, t.Name, t.Plural})
-	}
-	if d := set.dicts["app"]; d != nil {
-		return d
-	}
-	return newDict()
-}
