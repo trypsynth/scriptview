@@ -120,7 +120,7 @@ done
 
 Action names print in the language of the Mac that saved the workflow, such as `AppleScript ausführen`.
 
-scriptview was tested on 2,344 workflows from 1,193 public GitHub repositories, and its listings all match a separate reading of the same files. See [Automator workflow format](docs/automator/format.md).
+scriptview was tested on 3,647 workflows from 1,759 public GitHub repositories, and its listings all match a separate reading of the same files. See [Automator workflow format](docs/automator/format.md).
 
 ## Shortcuts
 
