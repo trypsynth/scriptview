@@ -17,19 +17,21 @@ import (
 	"github.com/trypsynth/scriptview/internal/hypercard"
 	"github.com/trypsynth/scriptview/internal/mactext"
 	"github.com/trypsynth/scriptview/internal/scpt"
+	"github.com/trypsynth/scriptview/internal/shortcuts"
 	"github.com/trypsynth/scriptview/internal/supercard"
 )
 
 const helpText = `Usage: scriptview [command] [options] <file or folder>...
 
 A file can be a compiled AppleScript (.scpt), a script bundle (.scptd),
-an applet (.app), an Automator workflow (.workflow or .app), a HyperCard
-stack, or a SuperCard project or standalone. With no command, scriptview
-prints the file's source: the decompiled AppleScript, the workflow's
-actions and scripts, or every script in the stack or project. Given a
-folder or a classic Mac disk image (HFS or HFS+, such as a .dsk, .img,
-.toast, or .iso file), it finds every script, workflow, stack, and
-project inside, and prints each one after a line with its path.
+an applet (.app), an Automator workflow (.workflow or .app), a shortcut
+(.shortcut), a HyperCard stack, or a SuperCard project or standalone.
+With no command, scriptview prints the file's source: the decompiled
+AppleScript, the workflow's or shortcut's actions and scripts, or every
+script in the stack or project. Given a folder or a classic Mac disk image
+(HFS or HFS+, such as a .dsk, .img, .toast, or .iso file), it finds every
+script, workflow, shortcut, stack, and project inside, and prints each one
+after a line with its path.
 
 Commands:
   decompile   print the reconstructed AppleScript source
@@ -455,6 +457,9 @@ func runClassic(opts options, file classic.File, path string, explicit bool) (ou
 	if automator.IsWorkflow(file.Data) {
 		return runWorkflow(opts, file, explicit)
 	}
+	if shortcuts.IsShortcut(file.Data) {
+		return runShortcut(opts, file, explicit)
+	}
 	if stack, ok := stackFile(file); ok {
 		return runStack(opts, stack, explicit)
 	}
@@ -548,6 +553,19 @@ func runWorkflow(opts options, f classic.File, explicit bool) (out, ext string, 
 		return "", "", err
 	}
 	return w.Listing(), ".txt", nil
+}
+
+// runShortcut runs the command on a shortcut: its actions, and the
+// scripts that its script actions run.
+func runShortcut(opts options, f classic.File, explicit bool) (out, ext string, err error) {
+	if opts.cmd != "decompile" {
+		return "", "", notFor(explicit, opts.cmd+" doesn't work on shortcuts")
+	}
+	s, err := shortcuts.Parse(f.Data)
+	if err != nil {
+		return "", "", err
+	}
+	return s.Listing(), ".txt", nil
 }
 
 // stackFile returns f as a HyperCard stack, unwrapping MacBinary, BinHex,

@@ -28,6 +28,10 @@ About these notes:
 
 - [Workflow format](automator/format.md): where a workflow file is, its property list, the kinds of workflow, the actions that hold scripts, and how scriptview prints them.
 
+## Shortcuts
+
+- [Shortcut format](shortcuts/format.md): signed shortcuts, LZFSE, Apple Archives, the property list, actions, blocks, variables, and how scriptview prints them.
+
 ## HyperCard
 
 - [Stack format](hypercard/format.md): the blocks of a stack file, where the scripts and field text are, card order, the differences in HyperCard 1.x, and how scriptview indents HyperTalk.

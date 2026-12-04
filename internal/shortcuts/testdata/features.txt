@@ -1,0 +1,70 @@
+-- Shortcut
+
+-- Asks when added, for WFTextActionText of action 2: Which folder?
+--    default: ~/Desktop
+
+-- 1. Comment
+--    WFCommentActionText: Lists the files
+--      in a folder.
+
+-- 2. Text
+--    CustomOutputName: Folder
+--    WFTextActionText: ~/Desktop/{Current Date (date format: yyyy)}
+
+-- 3. If
+--    WFCondition: 100
+--    WFInput: {Folder}
+
+--   4. Run Shell Script
+--      InputMode: as arguments
+--      Shell: /bin/zsh
+ls "{Folder}"
+echo {Shortcut Input.Name}
+
+-- 5. Otherwise
+
+--   6. Run AppleScript
+on run {input, parameters}
+	display dialog "No folder"
+end run
+
+-- 7. End If
+
+-- 8. Choose from Menu
+--    WFMenuItems:
+--      Dictionary
+--      Stop
+--    WFMenuPrompt: Next?
+
+-- 9. Menu Item: Dictionary
+
+--   10. Dictionary
+--      WFItems:
+--        name: {files as Text}
+--        count: 3
+--        more:
+--          ok: true
+
+--   11. Get Dictionary Value
+--      WFDictionaryKey: name
+--      WFInput: {Dictionary[more]}
+
+-- 12. Menu Item: Stop
+
+--   13. Repeat
+--      WFRepeatCount: 2.5
+
+--     14. Run JavaScript for Mac Automation
+function run(input, parameters) {
+	return input;
+}
+
+--   15. End Repeat
+-- 16. End Menu
+
+-- 17. com.example.app.DoThingIntent
+--    AppIntentDescriptor:
+--      BundleIdentifier: com.example.app
+--      Name: Example
+
+-- 18. Stop This Shortcut

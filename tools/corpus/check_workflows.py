@@ -13,7 +13,7 @@ settings and the workflow's variables, and compares it with what
 scriptview prints. It counts the files that aren't workflows and the ones
 that plistlib can't read, and lists the first files that differ.
 """
-import datetime, plistlib, os, sys, subprocess, collections, re
+import datetime, decimal, plistlib, os, sys, subprocess, collections, re
 def unhide(v):
     if isinstance(v, str): return ''.join(chr(ord(c) - 0xF0000) if 0xF0000 <= ord(c) < 0xF0020 else c for c in v)
     if isinstance(v, dict): return {k: unhide(x) for k, x in v.items()}
@@ -29,17 +29,21 @@ def varkind(ident):
     last = ident.rsplit('.', 1)[-1]
     return VARKINDS.get(last) or re.sub(r'(?<!^)(?=[A-Z])', ' ', last) or 'Variable'
 def gofloat(f):
-    # Go's strconv.FormatFloat(f, 'g', -1, 64): the shortest digits, with an
-    # exponent below 1e-4 or from 1e21.
-    r = repr(f)
-    if r in ('inf', '-inf', 'nan'): return {'inf': '+Inf', '-inf': '-Inf', 'nan': 'NaN'}[r]
-    if f != 0 and (abs(f) < 1e-4 or abs(f) >= 1e21):
-        m, e = ('%r' % f).split('e') if 'e' in r else (None, None)
-        if m is None:
-            m, e = ('%.17e' % f).split('e')
-        e = int(e); return f'{m}e{"+" if e >= 0 else "-"}{abs(e):02d}'
-    if 'e' in r: r = format(f, 'f')
-    return r.removesuffix('.0')
+    # Go's strconv.FormatFloat(f, 'g', -1, 64): the shortest digits that
+    # read back as f, which repr finds too, with an exponent when it's below
+    # -4 or from 6.
+    if f != f or f in (float('inf'), float('-inf')): return {True: 'NaN'}.get(f != f) or ('+Inf' if f > 0 else '-Inf')
+    if f == 0: return '-0' if str(f).startswith('-') else '0'
+    sign, digits, exp = decimal.Decimal(repr(f)).as_tuple()
+    digits = ''.join(map(str, digits)).rstrip('0') or '0'
+    e = exp + len(''.join(map(str, decimal.Decimal(repr(f)).as_tuple().digits))) - 1  # the decimal exponent
+    s = '-' if sign else ''
+    if e < -4 or e >= 6:
+        m = digits[0] + ('.' + digits[1:] if len(digits) > 1 else '')
+        return f'{s}{m}e{"+" if e >= 0 else "-"}{abs(e):02d}'
+    if e >= len(digits) - 1: return s + digits + '0' * (e - len(digits) + 1)
+    if e >= 0: return s + digits[:e + 1] + '.' + digits[e + 1:]
+    return s + '0.' + '0' * (-e - 1) + digits
 def setting(out, indent, key, v, names):
     prefix = indent + (key + ': ' if key else '')
     if v is None: return

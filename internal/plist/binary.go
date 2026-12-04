@@ -15,7 +15,7 @@ type UID uint64
 
 // maxObjects caps the values that decodeBinary makes. An object can be
 // referred to many times, so a small file can stand for a huge tree.
-const maxObjects = 1 << 22
+const maxObjects = 1 << 20
 
 var errBinary = errors.New("bad binary property list")
 
@@ -37,7 +37,7 @@ func decodeBinary(b []byte) (any, error) {
 		numObjs > n || top >= numObjs || tableOff > n || tableOff+numObjs*uint64(offSize) > n {
 		return nil, fmt.Errorf("%w: trailer", errBinary)
 	}
-	d := &bdecoder{b: b, offSize: offSize, refSize: refSize, numObjs: int(numObjs), tableOff: int(tableOff)}
+	d := &bdecoder{b: b, offSize: offSize, refSize: refSize, numObjs: int(numObjs), tableOff: int(tableOff), open: map[int]bool{}}
 	return d.object(int(top), 0)
 }
 
@@ -45,7 +45,8 @@ type bdecoder struct {
 	b                 []byte
 	offSize, refSize  int
 	numObjs, tableOff int
-	made              int // values made so far
+	made              int          // values made so far
+	open              map[int]bool // the arrays and dictionaries being read, which can't contain themselves
 }
 
 // uint reads a big-endian unsigned number.
@@ -196,6 +197,14 @@ func (d *bdecoder) object(i, depth int) (any, error) {
 			return nil, err
 		}
 		return UID(uintBE(b[p : p+low+1])), nil
+	case 0xa, 0xc, 0xd:
+		if d.open[i] {
+			return nil, fmt.Errorf("%w: a collection inside itself", errBinary)
+		}
+		d.open[i] = true
+		defer delete(d.open, i)
+	}
+	switch kind {
 	case 0xa, 0xc: // an array, or a set
 		n, err := count()
 		if err != nil {

@@ -1,6 +1,6 @@
 # scriptview
 
-scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, Automator workflows, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
+scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, Automator workflows, shortcuts, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
 
 ## Install
 
@@ -122,6 +122,31 @@ Action names print in the language of the Mac that saved the workflow, such as `
 
 scriptview was tested on 2,344 workflows from 1,193 public GitHub repositories, and its listings all match a separate reading of the same files. See [Automator workflow format](docs/automator/format.md).
 
+## Shortcuts
+
+Give scriptview a shortcut from Apple's Shortcuts app (`.shortcut`), and it lists the shortcut's actions, in order, with each action's settings under it, as for an Automator workflow. The actions inside an If, Repeat, or Choose from Menu block are indented. Variables print in braces, such as `{Contents of URL}` or `{Shortcut Input.Name}`. Under each Run AppleScript, Run JavaScript for Mac Automation, Run Shell Script, and Run Script Over SSH action, it prints the script.
+
+```
+-- Shortcut
+
+-- 1. Text
+--    CustomOutputName: Folder
+--    WFTextActionText: ~/Desktop
+
+-- 2. If
+--    WFCondition: 100
+--    WFInput: {Folder}
+
+--   3. Run Shell Script
+--      InputMode: as arguments
+--      Shell: /bin/zsh
+ls "{Folder}"
+
+-- 4. End If
+```
+
+It reads signed shortcuts, which Shortcuts makes when you share one as a file, and unsigned ones, binary or XML. Built-in actions print by their names in the Shortcuts editor, and actions from apps by their identifiers. See [Shortcut format](docs/shortcuts/format.md).
+
 ## HyperCard stacks
 
 Give scriptview a HyperCard stack, from HyperCard 1.x or 2.x, and it prints every script in it: the stack's, each background's and card's, and each button's and field's. A comment before each script names its object the way HyperTalk refers to it, such as `-- background button "Next" of background "Main"`. HyperCard stores scripts without indentation, so scriptview indents them the way HyperCard's script editor does. When the stack's resource fork is there, the output starts with the names of the stack's external commands and functions (XCMDs and XFCNs), which its scripts call.
@@ -152,6 +177,7 @@ The code is in `internal`:
 
 - `scpt` reads compiled AppleScript and JavaScript for Automation scripts.
 - `automator` reads Automator workflows.
+- `shortcuts` reads shortcuts, `lzfse` decompresses the LZFSE in signed ones, and `plist` reads property lists, XML and binary.
 - `classic` reads the files of classic Mac OS: resource forks, and the AppleSingle, AppleDouble, MacBinary, and BinHex wrappers that carry them on other systems.
 - `hypercard` reads HyperCard stacks: their scripts, buttons, fields, and field text.
 - `supercard` reads SuperCard projects: their scripts and field text.
@@ -167,7 +193,7 @@ Inside `scpt`:
 
 ## Notes
 
-The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For Automator: where a workflow keeps its actions, settings, variables, and scripts. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
+The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For Automator: where a workflow keeps its actions, settings, variables, and scripts. For Shortcuts: the signed container, the archive, and the actions and their values. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
 
 ## Tests
 
