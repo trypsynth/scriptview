@@ -35,6 +35,22 @@ The set also has 30 files from another program that uses SuperCard's `MDOC` file
 
 There are 51,161 distinct compiled AppleScripts from before Mac OS X: about 48,400 from about 3,570 discmaster discs, and about 3,900 from 63 localized disc images on archive.org. 50,580 have the header of AppleScript 1.1 and later, 489 of AppleScript 1.0, and 28 of the beta. These scripts test the readers of classic files and text encodings. The scripts on Apple's own discs are a smaller set with references of their own: see [Classic scripts](applescript/testing.md#classic-scripts).
 
+### Collecting them again
+
+The corpora were collected again in December 2026, with the tools in `tools/corpus`:
+
+- `collect_discmaster.py` takes every file of a format from discmaster's search, such as `hypercard` or `appleScriptCompiled`, the scripts that discmaster takes out of resource forks. With a search such as `detection=MDO3` and a list of file types, it takes SuperCard projects.
+- `collect_supercard_apps.py` reads the first 160 bytes of every application on the discs with SuperCard projects, and takes the ones whose data fork starts with a project's header.
+- `collect_archive_images.py` downloads the disk images of archive.org items, such as HyperCard Online's, and `hfsextract` copies the stacks out of each, by their type and by their header, then deletes the image.
+
+They found:
+
+- 34,565 stacks from discmaster, and 5,023 from HyperCard Online, of which 2,657 aren't on discmaster: 37,222 in all. The Japanese, European, and Apple IIGS stacks from other sources haven't been collected again.
+- 48,624 classic scripts from discmaster. The 63 localized disc images haven't been collected again.
+- 1,055 SuperCard projects and standalones: 440 projects, and 615 standalones, 197 of them PowerPC or fat, from 191 discs. A search by file type also finds 587 files that aren't projects: resource forks that discmaster lists on their own, 41 files from Mac3D, which uses the `MDOC` type, and other programs' data files.
+
+Every file reads, with no crash, error, or timeout, except one 514-byte piece of a stack. HyperCard Online had one stack that scriptview didn't read: a PowerPC standalone that HyperCard 2.4 made, with its code before the stack. See [Standalones](hypercard/format.md#standalones).
+
 ### Disk images
 
 [Disk images](disk-images.md) lists the real disks that scriptview was tested on: a System 7.1 hard disk, a Mac OS 9.1 hard disk, a Japanese Mac OS 8.6 install CD, and others.

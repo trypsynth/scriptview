@@ -9,13 +9,15 @@ item, the script downloads its disk images (.img, .dsk, .image, .hfs, .iso,
 .toast, .dmg, .cdr), has hfsextract (tools/corpus/hfsextract) copy the files
 that its options ask for into OUTDIR/files, and deletes the images, so the
 corpus takes only the space of the files. OUTDIR/index.jsonl gets hfsextract's
-lines, with the item added, and OUTDIR/items.txt the items done, so a run
+lines, with the item added, and OUTDIR/items.txt the items done. An item
+whose download failed is left out, so the next run tries it again, and a run
 picks up where the last one stopped. Images over 1 GB are skipped.
 
-For example, for HyperCard Online's stacks:
+For example, for HyperCard Online's stacks, by their type and by their header, which
+finds the stacks saved as applications too:
 
     go build -o /tmp/hfsextract ./tools/corpus/hfsextract
-    collect_archive_images.py /tmp/hfsextract collection:hypercardstacks corpus/stacks -types STAK
+    collect_archive_images.py /tmp/hfsextract collection:hypercardstacks corpus/stacks -types STAK -stacks
 """
 import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
@@ -72,20 +74,25 @@ def main():
         if ident in done: continue
         meta = fetch(f'https://archive.org/metadata/{urllib.parse.quote(ident)}')
         files = json.loads(meta).get('files', []) if meta else []
-        found = 0
+        found, failed = 0, not meta
         with tempfile.TemporaryDirectory() as tmp:
             for f in files:
                 name = f.get('name', '')
                 if not name.lower().endswith(IMAGES) or int(f.get('size') or 0) > MAX: continue
                 path = os.path.join(tmp, 'image')
                 url = f'https://archive.org/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(name)}'
-                if not download(url, path): continue
+                if not download(url, path):
+                    failed = True
+                    continue
                 r = subprocess.run([tool, '-out', out, *opts, path], capture_output=True, text=True)
                 for line in r.stdout.splitlines():
                     rec = json.loads(line); rec['item'] = ident; rec['image'] = name
                     index.write(json.dumps(rec, ensure_ascii=False) + '\n'); found += 1
                 os.remove(path)
         index.flush()
+        if failed:  # left out of items.txt, so the next run tries it again
+            print(f'{n + 1}/{len(ids)} {ident}: FAILED, {found} files', flush=True)
+            continue
         done_f.write(ident + '\n'); done_f.flush()
         print(f'{n + 1}/{len(ids)} {ident}: {found} files', flush=True)
     print('done')
