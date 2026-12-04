@@ -14,7 +14,7 @@ decompress it. It builds the listing that scriptview should print, and
 compares the two. It counts the files that aren't shortcuts, and lists the
 first files that differ.
 """
-import collections, decimal, os, plistlib, re, struct, subprocess, sys
+import collections, datetime, decimal, os, plistlib, re, struct, subprocess, sys
 
 sv, D = sys.argv[1], sys.argv[2]
 NAMES = dict(re.findall(r'"([^"]+)":\s+"([^"]+)",', open(os.path.join(os.path.dirname(__file__), '../../internal/shortcuts/names.go')).read()))
@@ -122,7 +122,7 @@ def text(v):
     t = v.get('WFSerializationType')
     if t == 'WFTextTokenString':
         s = inner.get('string') or ''
-        u = s.encode('utf-16-le')
+        u = s.encode('utf-16-le', 'surrogatepass')
         places = []
         for k, a in (inner.get('attachmentsByRange') or {}).items():
             m = re.fullmatch(r'\{(\d+), *(\d+)\}', k)
@@ -132,7 +132,7 @@ def text(v):
             if loc + n > end: continue
             u = u[:2 * loc] + txt.encode('utf-16-le') + u[2 * (loc + n):]
             end = loc
-        return u.decode('utf-16-le')
+        return u.decode('utf-16-le', 'replace')  # a range can split a pair; Go makes each half U+FFFD too
     if t == 'WFTextTokenAttachment': return att(inner)
     if t is None:
         if is_att(inner) and len(v) == 1: return att(inner)
@@ -153,6 +153,7 @@ def setting(out, indent, key, v):
     elif isinstance(v, int): out.append(prefix + str(v))
     elif isinstance(v, float): out.append(prefix + gofloat(v))
     elif isinstance(v, bytes): out.append(f'{prefix}({len(v)} bytes of data)')
+    elif isinstance(v, datetime.datetime): out.append(prefix + v.strftime('%Y-%m-%dT%H:%M:%SZ'))
     elif isinstance(v, list):
         if not v: return
         out.append(prefix.rstrip(' '))
