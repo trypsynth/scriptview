@@ -140,6 +140,22 @@ These files also start with a `STAK` block:
 - HyperCard IIGS, the Apple IIGS version. See [HyperCard IIGS](#hypercard-iigs).
 - Plus, a cross-platform HyperCard clone, writes the format version `0x80000008`. Plus stacks read like HyperCard 2.x stacks. Plus stores its scripts already indented, which scriptview replaces with its own indentation.
 
+## Standalones
+
+HyperCard 2.3 and later can save a stack as a standalone application. A 68k standalone's data fork is the stack itself. A PowerPC standalone's data fork starts with the application's code, and the stack follows it:
+
+| Offset | Size | Value |
+| --- | --- | --- |
+| 0 | 4 | `HCSA` |
+| 4 | 4 | the code's architecture: `pwpc` |
+| 8 | 4 | the code's format: `peff` |
+| 12 | 4 | 0 |
+| 16 | 4 | the stack's offset |
+| 20 | 4 | the code's length |
+| 32 | the code's length | the code, a PEF container that starts with `Joy!peff` |
+
+The stack runs from its offset to the end of the data fork. This comes from one standalone, PENTUS, in HyperCard Online, so it's an inference. scriptview reads the stack from its offset.
+
 ## Text encoding
 
 Text is Mac Roman, unless the stack is in another script system, such as Japanese. The system font, Chicago, draws four control characters as symbols, which scriptview prints as Unicode: `0x11` as ⌘, `0x12` as ✓, `0x13` as ◆, and `0x14` as the Apple logo, U+F8FF. Like compiled AppleScript, a stack doesn't record its encoding. scriptview tells from its text, and from the fonts in its `FTBL` block: from offset 16, the number of fonts, 4 bytes, and from 24, each font's ID, 2 bytes, and name, as a string that ends with a NUL byte, padded to an even length. See [Text encodings](../text-encodings.md).

@@ -23,9 +23,28 @@ import (
 // ErrNotStack is returned for data that isn't a HyperCard stack.
 var ErrNotStack = errors.New("not a HyperCard stack")
 
-// IsStack reports whether data starts like a HyperCard stack.
+// IsStack reports whether data starts like a HyperCard stack, or is a
+// standalone application's data fork with a stack in it.
 func IsStack(data []byte) bool {
+	data = standalone(data)
 	return len(data) >= 16 && string(data[4:8]) == "STAK"
+}
+
+// standalone returns the stack in the data fork of a PowerPC standalone
+// that HyperCard 2.4 made, or else data. Such a data fork starts with
+// "HCSA", the code's architecture ("pwpc") and format ("peff"), and 4 zero
+// bytes. Then come the stack's offset, 4 bytes, and the code's length, 4
+// bytes. The code starts at 0x20, and the stack runs from its offset to the
+// end. This comes from one standalone, so it's an inference.
+func standalone(data []byte) []byte {
+	if len(data) < 0x20 || string(data[:4]) != "HCSA" {
+		return data
+	}
+	off := int64(be.Uint32(data[16:]))
+	if off < 0x20 || off+16 > int64(len(data)) || string(data[off+4:off+8]) != "STAK" {
+		return data
+	}
+	return data[off:]
 }
 
 // Stack is a HyperCard stack.
@@ -145,6 +164,7 @@ func Parse(data []byte) (*Stack, error) {
 // ParseWith reads a stack like Parse. A non-nil enc decodes all of the
 // stack's text, ignoring its fonts.
 func ParseWith(data []byte, enc *mactext.Encoding) (*Stack, error) {
+	data = standalone(data)
 	if enc != nil {
 		ps := &parser{enc: enc, forced: true}
 		return ps.parse(data)

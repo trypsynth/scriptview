@@ -6,6 +6,7 @@
 
 - Shortcuts from Apple's Shortcuts app (`.shortcut`): signed, binary, or XML. scriptview lists the actions, indented in blocks, with their settings and variables, and prints the scripts of Run AppleScript, Run JavaScript for Mac Automation, Run Shell Script, and Run Script Over SSH actions.
 - Automator workflows print each action's settings under it, such as the folder that Copy Finder Items copies to, and the workflow's variables. An action's line says when it's disabled, ignores its input, or shows when the workflow runs.
+- HyperCard 2.4's PowerPC standalones, whose data fork has the application's code before the stack.
 
 ### Changed
 

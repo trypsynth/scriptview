@@ -159,6 +159,33 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// TestStandalone reads the stack in a PowerPC standalone's data fork,
+// after the application's code.
+func TestStandalone(t *testing.T) {
+	stack := sampleStack()
+	code := append([]byte("Joy!peffpwpc"), make([]byte, 500)...)
+	head := make([]byte, 0x20)
+	copy(head, "HCSApwpcpeff")
+	binary.BigEndian.PutUint32(head[16:], uint32(0x20+len(code)))
+	binary.BigEndian.PutUint32(head[20:], uint32(len(code)))
+	app := slices.Concat(head, code, stack)
+	if !IsStack(app) {
+		t.Fatal("IsStack: false")
+	}
+	want, _ := Parse(stack)
+	got, err := Parse(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Scripts() != want.Scripts() {
+		t.Errorf("got scripts\n%s", got.Scripts())
+	}
+	binary.BigEndian.PutUint32(app[16:], uint32(len(app)))
+	if IsStack(app) {
+		t.Error("IsStack: true for a stack offset past the end")
+	}
+}
+
 // TestDamaged reads stacks with damage between blocks, and with a flag in
 // the top bits of a block's size: they read like the whole stack.
 func TestDamaged(t *testing.T) {
