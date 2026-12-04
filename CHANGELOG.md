@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Automator workflows print each action's settings under it, such as the folder that Copy Finder Items copies to, and the workflow's variables. An action's line says when it's disabled, ignores its input, or shows when the workflow runs.
+
 ### Changed
 
 - A CR LF inside a string prints as `\r` and a line break, which compiles back to the same string. With `--macos`, it prints as two line breaks, as `osadecompile` prints it.

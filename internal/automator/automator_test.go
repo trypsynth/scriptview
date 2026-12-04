@@ -5,26 +5,31 @@ import (
 	"testing"
 )
 
-// TestListing reads a workflow with every kind of script action, text that
-// XML escapes, and a control character, which Automator writes raw.
+// TestListing reads two workflows. document has every kind of script
+// action, text that XML escapes, and a control character, which Automator
+// writes raw. settings has variables, and actions with settings of every
+// type and the options that disable an action, ignore its input, and show
+// it when the workflow runs.
 func TestListing(t *testing.T) {
-	data, err := os.ReadFile("testdata/document.wflow")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile("testdata/document.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !IsWorkflow(data) {
-		t.Fatal("IsWorkflow = false")
-	}
-	w, err := Parse(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := w.Listing(); got != string(want) {
-		t.Errorf("Listing:\n%s\nwant:\n%s", got, want)
+	for _, name := range []string{"document", "settings"} {
+		data, err := os.ReadFile("testdata/" + name + ".wflow")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile("testdata/" + name + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !IsWorkflow(data) {
+			t.Fatalf("%s: IsWorkflow = false", name)
+		}
+		w, err := Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.Listing(); got != string(want) {
+			t.Errorf("%s: Listing:\n%s\nwant:\n%s", name, got, want)
+		}
 	}
 }
 

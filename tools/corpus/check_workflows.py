@@ -8,11 +8,12 @@ Usage:
     python3 tools/corpus/check_workflows.py /tmp/sv DIR
 
 DIR is a folder that collect_workflows.py filled. For each workflow, this
-builds the listing that scriptview should print and compares it with what
+builds the listing that scriptview should print, with each action's
+settings and the workflow's variables, and compares it with what
 scriptview prints. It counts the files that aren't workflows and the ones
 that plistlib can't read, and lists the first files that differ.
 """
-import plistlib, os, sys, subprocess, collections, re
+import datetime, plistlib, os, sys, subprocess, collections, re
 def unhide(v):
     if isinstance(v, str): return ''.join(chr(ord(c) - 0xF0000) if 0xF0000 <= ord(c) < 0xF0020 else c for c in v)
     if isinstance(v, dict): return {k: unhide(x) for k, x in v.items()}
@@ -22,32 +23,108 @@ sv, D = sys.argv[1], sys.argv[2]
 KINDS = {'workflow': 'Workflow', 'application': 'Application', 'servicesmenu': 'Quick Action', 'quickaction': 'Quick Action',
          'folderaction': 'Folder Action', 'printplugin': 'Print Plugin', 'imagecaptureplugin': 'Image Capture Plugin', 'imagecapture': 'Image Capture Plugin',
          'calendaralarm': 'Calendar Alarm', 'icalalarm': 'Calendar Alarm', 'dictation': 'Dictation Command'}
+VARKINDS = {'AppleScript': 'AppleScript', 'ShellScript': 'Shell Script', 'CurrentDate': 'Current Date', 'CurrentTime': 'Current Time',
+            'CurrentDay': 'Current Day', 'CurrentMonth': 'Current Month', 'CurrentYear': 'Current Year', 'HomeFolder': 'Home Folder'}
+def varkind(ident):
+    last = ident.rsplit('.', 1)[-1]
+    return VARKINDS.get(last) or re.sub(r'(?<!^)(?=[A-Z])', ' ', last) or 'Variable'
+def gofloat(f):
+    # Go's strconv.FormatFloat(f, 'g', -1, 64): the shortest digits, with an
+    # exponent below 1e-4 or from 1e21.
+    r = repr(f)
+    if r in ('inf', '-inf', 'nan'): return {'inf': '+Inf', '-inf': '-Inf', 'nan': 'NaN'}[r]
+    if f != 0 and (abs(f) < 1e-4 or abs(f) >= 1e21):
+        m, e = ('%r' % f).split('e') if 'e' in r else (None, None)
+        if m is None:
+            m, e = ('%.17e' % f).split('e')
+        e = int(e); return f'{m}e{"+" if e >= 0 else "-"}{abs(e):02d}'
+    if 'e' in r: r = format(f, 'f')
+    return r.removesuffix('.0')
+def setting(out, indent, key, v, names):
+    prefix = indent + (key + ': ' if key else '')
+    if v is None: return
+    if isinstance(v, bool): out.append(prefix + ('true' if v else 'false'))
+    elif isinstance(v, int): out.append(prefix + str(v))
+    elif isinstance(v, float): out.append(prefix + gofloat(v))
+    elif isinstance(v, bytes): out.append(f'{prefix}({len(v)} bytes of data)')
+    elif isinstance(v, datetime.datetime): out.append(prefix + v.strftime('%Y-%m-%dT%H:%M:%SZ'))
+    elif isinstance(v, str):
+        if v == '' and key: return
+        lines = subst(v, names).replace('\r\n', '\n').split('\n')
+        out.append((prefix + lines[0]).rstrip(' '))
+        out.extend((indent + '  ' + l).rstrip(' ') for l in lines[1:])
+    elif isinstance(v, list):
+        if not v: return
+        out.append(prefix.rstrip(' '))
+        for x in v: setting(out, indent + '  ', '', x, names)
+    elif isinstance(v, dict):
+        if not v: return
+        out.append(prefix.rstrip(' '))
+        for k in sorted(v): setting(out, indent + '  ', k, v[k], names)
+    else: out.append(prefix + str(v))
+def subst(s, names):
+    if s in names: return names[s]
+    return re.sub(r'\$\(([^)]*)\)', lambda m: '$(' + names[m.group(1)] + ')' if m.group(1) in names else m.group(), s)
 def expected(p):
     t = (p.get('workflowMetaData') or {}).get('workflowTypeIdentifier') or ''
     kind = KINDS.get(t.lower().removeprefix('com.apple.automator.'), 'Workflow') if t.lower().startswith('com.apple.automator.') else 'Workflow'
     out = [f'-- Automator {kind}', '']
-    prev = False
+    variables = [v for v in p.get('variables') or [] if isinstance(v, dict) and isinstance(v.get('UUID'), str) and v['UUID']]
+    names = {}
+    for v in variables:
+        n = v.get('name') if isinstance(v.get('name'), str) else ''
+        names[v['UUID']] = n or varkind(v.get('identifier') if isinstance(v.get('identifier'), str) else '')
+    blocks = []  # (heading, settings lines, script)
+    for v in variables:
+        ident = v.get('identifier') if isinstance(v.get('identifier'), str) else ''
+        val = v.get('value'); script, detail = '', ''
+        if ident.endswith('.Variable.AppleScript'): script = val if isinstance(val, str) else ''
+        elif ident.endswith('.Variable.ShellScript'):
+            sh, _, script = (val if isinstance(val, str) else '').partition('\n')
+            if sh: detail = ', shell: ' + sh
+        name = names[v['UUID']]
+        head = '-- Variable "%s" (%s%s)' % (name.replace('\\', '\\\\').replace('"', '\\"'), varkind(ident), detail)
+        if not script:
+            text = val if isinstance(val, str) else ''.join(str(x) for x in val) if isinstance(val, list) else ''
+            if text: head += ': ' + subst(text, names)
+        blocks.append((head, [], script))
+    emit(out, blocks)
+    if variables: out.append('')
+    blocks = []
     for i, item in enumerate(p.get('actions') or []):
         a = item.get('action') if isinstance(item, dict) else None
         a = a if isinstance(a, dict) else {}
         bid = a.get('BundleIdentifier', ''); prm = a.get('ActionParameters') or {}
-        script, detail = '', ''
+        if not isinstance(prm, dict): prm = {}
+        script, parts = '', []
+        isscript = isinstance(prm.get('COMMAND_STRING'), str) or bid in ('com.apple.Automator.RunScript', 'com.apple.Automator.RunJavaScript')
         if bid in ('com.apple.Automator.RunScript', 'com.apple.Automator.RunJavaScript'):
             script = prm.get('source') or ''
         elif isinstance(prm.get('COMMAND_STRING'), str):
             script = prm.get('COMMAND_STRING') or ''
-            parts = []
             if prm.get('shell'): parts.append('shell: ' + prm['shell'])
             m = prm.get('inputMethod')
             if type(m) is int and m in (0, 1): parts.append('pass input: ' + ('to stdin', 'as arguments')[m])
-            if parts: detail = ' (' + ', '.join(parts) + ')'
-        script = script if isinstance(script, str) else ''
-        script = script.replace('\r\n', '\n').rstrip('\n')
-        if prev or (script and i > 0): out.append('')
-        out.append(f'-- {i+1}. {a.get("ActionName") or bid or "(unnamed action)"}{detail}')
-        if script: out.append(script)
-        prev = bool(script)
+        for k, label in (('IgnoresInput', 'ignores input'), ('ShowWhenRun', 'shows when run'), ('Disabled', 'disabled')):
+            if a.get(k) is True: parts.append(label)
+        detail = ' (' + ', '.join(parts) + ')' if parts else ''
+        lines = []
+        if not isscript:
+            for k in sorted(prm):
+                key = 'variable' if k == 'variableUUID' and isinstance(prm[k], str) and prm[k] in names else k
+                setting(lines, '--    ', key, prm[k], names)
+        blocks.append((f'-- {i+1}. {a.get("ActionName") or bid or "(unnamed action)"}{detail}', lines, script if isinstance(script, str) else ''))
+    emit(out, blocks)
     return '\n'.join(out) + '\n'
+def emit(out, blocks):
+    prev = False
+    for i, (head, lines, script) in enumerate(blocks):
+        script = script.replace('\r\n', '\n').rstrip('\n')
+        body = bool(lines or script)
+        if i > 0 and (prev or body): out.append('')
+        out.append(head); out.extend(lines)
+        if script: out.append(script)
+        prev = body
 res = collections.Counter(); diffs = []
 scripts = collections.Counter()
 for n in sorted(os.listdir(os.path.join(D, 'files'))):

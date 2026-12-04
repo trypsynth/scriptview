@@ -52,7 +52,12 @@ Each item of `actions` is a dictionary with an `action` key. Its value describes
 | `ActionName` | the action's name, in the language of the Mac that saved the workflow, such as `Run AppleScript` or `AppleScript ausführen` |
 | `BundleIdentifier` | the action's bundle, such as `com.apple.Automator.RunScript` |
 | `ActionParameters` | the settings of the action |
+| `Disabled` | `true` when the action is turned off, so the workflow skips it |
+| `IgnoresInput` | `true` when the action ignores the result of the action before it |
+| `ShowWhenRun` | `true` when the action shows its settings when the workflow runs, so that the user can change them |
 | `AMActionVersion`, `AMAccepts`, `AMProvides`, and others | the action's version, its input and output types, and how Automator shows it |
+
+The item around `action` also has `isViewVisible`, whether the action is expanded in Automator's window.
 
 ## Script actions
 
@@ -68,7 +73,26 @@ Run Shell Script also has an empty `source` parameter. Its bundle identifier is 
 
 In the corpus, 2,562 actions hold a script: 1,092 Run AppleScript, 92 Run JavaScript, and 1,378 Run Shell Script. The shell scripts run in `/bin/bash` 770 times, `/bin/zsh` 452 times, `/bin/sh` 56 times, and also in Python, Ruby, and Perl.
 
-Other actions keep their settings as strings, numbers, and lists, and some as data: a predicate that Filter Finder Items uses, a recording that Watch Me Do makes, and styled text. scriptview doesn't print these.
+## Other actions' settings
+
+Other actions keep their settings in `ActionParameters` too, under names that Automator's window doesn't show, such as `toDirectory` and `replaceExisting` for Copy Finder Items. The values are strings, numbers, booleans, dates, lists, and dictionaries. A choice from a pop-up menu is a number, such as `renameType`: the menu item's position. Some settings are data: a predicate that Filter Finder Items uses, a recording that Watch Me Do makes (up to 220 KB), and styled text in RTF or RTFD.
+
+An action keeps every setting, even one that its current choices don't use. Rename Finder Items, for one, keeps 22, whichever kind of renaming it does.
+
+## Variables
+
+The top-level `variables` array holds the workflow's variables. Each is a dictionary:
+
+| Key | Value |
+| --- | --- |
+| `UUID` | the variable's ID, which actions use to refer to it |
+| `identifier` | its kind, such as `com.apple.Automator.Variable.Storage` |
+| `name` | its name. Some kinds, such as Current Day and Home Folder, have none, and Automator shows the kind's name |
+| `value` | its setting, for some kinds: a path, a date format such as `dd/MM/yyyy`, or text. Text can be an array of strings |
+
+Get Value of Variable and Set Value of Variable name their variable by its UUID, in `variableUUID`. A text setting refers to a variable with `$(UUID)`, such as `$(4F38E4AA-…)/Out`.
+
+Two kinds of variable hold a script. The value of an AppleScript variable is its script, and the value of a Shell Script variable is its shell, then a line break, then its script.
 
 ## Files that break the rules
 
@@ -78,18 +102,35 @@ Other actions keep their settings as strings, numbers, and lists, and some as da
 
 ## How scriptview prints a workflow
 
-scriptview prints a comment line with the workflow's kind, then a numbered comment line for each action. Under each script action it prints the script, with a blank line before and after it. A shell script's line also gives its shell and how it takes its input.
+scriptview prints a comment line with the workflow's kind, then a comment line for each variable, then a numbered comment line for each action. Under each script action and script variable it prints the script. A shell script's line also gives its shell and how it takes its input. An action's line ends with `disabled`, `ignores input`, or `shows when run` in parentheses when those are set.
+
+Under each other action, scriptview prints its settings, one comment line each, in the order of their names: `key: value`. A list or dictionary prints its items on the lines after its name, indented, and text with line breaks continues on indented lines. Data prints as its size, such as `(17889 bytes of data)`, and dates as they're saved, such as `2010-05-09T22:54:41Z`. Empty text, lists, and dictionaries are left out. A variable's UUID prints as its name: `variableUUID` becomes `variable: files`, and `$(UUID)` becomes `$(files)`.
+
+A blank line separates two actions when either one has more than its own line.
 
 ```
--- Automator Quick Action
+-- Automator Workflow
 
--- 1. Get Specified Finder Items
+-- Variable "files" (Storage)
+-- Variable "Output" (Path): ~/Pictures
 
--- 2. Run Shell Script (shell: /bin/zsh, pass input: as arguments)
-for f in "$@"
-do
-	echo "$f"
-done
+-- Variable "Today" (Shell Script, shell: /bin/bash)
+date +%F
+
+-- 1. Get Specified Finder Items (shows when run)
+--    fileNames:
+--      /Library/Desktop Pictures/Abstract.jpg
+--      ~/Pictures/Two.jpg
+
+-- 2. Copy Finder Items (ignores input)
+--    replaceExisting: true
+--    toDirectory: $(Output)/Out
+
+-- 3. Set Value of Variable
+--    variable: files
+
+-- 4. Run Shell Script (shell: /bin/zsh, pass input: as arguments, disabled)
+ls "$@"
 ```
 
 With `-o`, a workflow's result goes in a `.txt` file named after its bundle, such as `Rename.workflow.txt`.
@@ -97,5 +138,7 @@ With `-o`, a workflow's result goes in a `.txt` file named after its bundle, suc
 ## Testing
 
 The corpus is 2,344 workflows from 1,193 public repositories on GitHub. `tools/corpus/collect_workflows.py` collects them, and `tools/corpus/check_workflows.py` checks scriptview against them. The check reads each file again with Python's `plistlib`, a separate reader, builds the listing that scriptview should print, and compares the two. All 2,344 match, including one with a raw control character, which the check restores the same way.
+
+Since the check builds each action's settings and the workflow's variables too, it has run on 2,166 workflows, collected again from GitHub: all match.
 
 The corpus has 9 more files that `plistlib` can't read. Six are hand-edited workflows with a bare `&` or `<` or a bad integer, which scriptview prints but the check can't verify. Two are templates, which scriptview reports as errors. One is a symbolic link that GitHub stores as text.

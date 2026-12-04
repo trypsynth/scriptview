@@ -98,12 +98,20 @@ To test this, the decompiled source is compiled again, and the new bytecode is c
 
 Give scriptview an Automator workflow (`.workflow`) or an application that Automator made (`.app`), and it lists the workflow's actions, in order. Under each Run AppleScript, Run JavaScript, and Run Shell Script action, it prints the script. For a shell script it also gives the shell and how the script takes its input. Automator keeps these scripts as plain text, so they print exactly as their authors wrote them.
 
+Under each other action, it prints the action's settings, by the names that Automator saves them under, such as the folder that Copy Finder Items copies to. An action's line also says when the action is disabled, ignores its input, or shows when the workflow runs. The workflow's variables come first, and where an action refers to a variable, it prints the variable's name.
+
 ```
 -- Automator Quick Action
 
 -- 1. Get Specified Finder Items
+--    fileNames:
+--      ~/Pictures/Two.jpg
 
--- 2. Run Shell Script (shell: /bin/zsh, pass input: as arguments)
+-- 2. Copy Finder Items (ignores input)
+--    replaceExisting: true
+--    toDirectory: ~/Pictures/Out
+
+-- 3. Run Shell Script (shell: /bin/zsh, pass input: as arguments)
 for f in "$@"
 do
 	echo "$f"
@@ -159,7 +167,7 @@ Inside `scpt`:
 
 ## Notes
 
-The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For Automator: where a workflow keeps its actions and scripts. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
+The [docs](docs/README.md) folder is a reference for the formats. For AppleScript: the file layout, the syntax tree, every opcode of the bytecode, terminology, how often each structure occurs in real scripts, and the rules of `osadecompile`'s printer. For Automator: where a workflow keeps its actions, settings, variables, and scripts. For HyperCard and SuperCard: the blocks of a stack or project file, and where the scripts and field text are.
 
 ## Tests
 

@@ -16,6 +16,7 @@ do
 done
 
 -- 4. Set Value of Variable
+--    variableUUID: X
 
 -- 5. Run JavaScript
 function run(input, parameters) {

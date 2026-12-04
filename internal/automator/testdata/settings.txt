@@ -1,0 +1,44 @@
+-- Automator Workflow
+
+-- Variable "files" (Storage)
+-- Variable "Output" (Path): ~/Pictures
+
+-- Variable "Today" (Shell Script, shell: /bin/bash)
+date +%F
+
+-- Variable "Home Folder" (Home Folder)
+
+-- 1. Ask for Confirmation
+--    affirmativeTitle: OK
+--    displayWarning: false
+--    explanationText: This copies four pictures
+--      to a folder you choose.
+--    negativeTitle: Cancel
+--    questionText: Process Images
+
+-- 2. Get Specified Finder Items (shows when run)
+--    fileNames:
+--      /Library/Desktop Pictures/Abstract.jpg
+--      ~/Pictures/Two.jpg
+
+-- 3. Copy Finder Items (ignores input)
+--    replaceExisting: true
+--    toDirectory: $(Output)/Out
+
+-- 4. Apply Quartz Composition Filter to Image Files
+--    filterIdentifier: /lighttunnel
+--    filterParameters:
+--      amount: 0.32534247636795044
+--      color:
+--        alpha: 1
+--        red: 0.5
+
+-- 5. Set Value of Variable
+--    variable: files
+
+-- 6. Filter Finder Items (disabled)
+--    itemType: com.apple.cocoa.path
+--    predicate: (48 bytes of data)
+
+-- 7. Run Shell Script (shell: /bin/zsh, pass input: as arguments, disabled)
+ls "$@"

@@ -1,6 +1,11 @@
-package automator
+// Package plist reads property lists, XML and binary, into Go values:
+// map[string]any for a dictionary, []any for an array, string, int64,
+// float64, bool, []byte for data, and a string for a date, in the form
+// 2006-01-02T15:04:05Z.
+package plist
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
@@ -10,9 +15,18 @@ import (
 	"strings"
 )
 
-// decodePlist reads an XML property list into maps, slices, strings,
-// integers, floats, booleans, and byte slices. Dates stay strings.
-func decodePlist(data []byte) (any, error) {
+// Decode reads a property list, XML or binary.
+func Decode(data []byte) (any, error) {
+	if bytes.HasPrefix(data, []byte("bplist00")) {
+		return decodeBinary(data)
+	}
+	return decodeXML(data)
+}
+
+// decodeXML reads an XML property list. It reads some that a strict
+// parser refuses, which hand-edited files can be: see hideControls, and
+// an <integer> that isn't one is kept as a string.
+func decodeXML(data []byte) (any, error) {
 	d := xml.NewDecoder(strings.NewReader(hideControls(string(data))))
 	d.Strict = false
 	for {
