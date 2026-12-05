@@ -8,7 +8,8 @@ HyperCard Online, whose items each hold a disk image with one stack, or @FILE,
 a file that lists archive.org items, one to a line, or URLs of files to
 download, such as the Asimov archive's. For each item, the script downloads
 its disk images (.img, .dsk, .image, .hfs, .iso, .toast, .dmg, .cdr, .bin,
-.po, .2mg, and .zip files that hold them), has hfsextract (tools/corpus/hfsextract) copy the files
+.po, .2mg, and archives: .zip, and with unar, .sit, .sea, .hqx, .rar, .7z,
+and .lzh), has hfsextract (tools/corpus/hfsextract) copy the files
 that its options ask for into OUTDIR/files, and deletes the images, so the
 corpus takes only the space of the files. OUTDIR/index.jsonl gets hfsextract's
 lines, with the item added, and OUTDIR/items.txt the items done. An item
@@ -18,7 +19,10 @@ picks up where the last one stopped. Images over 1 GB are skipped.
 A raw CD image, with 2,352-byte sectors, as in .bin files, is cut down to its
 2,048 bytes of data in each sector first. An Apple II ProDOS disk (.po, .2mg),
 which hfsextract doesn't read, is read here instead, and the files on it that
-start like a HyperCard IIGS stack are copied.
+start like a HyperCard IIGS stack are copied. An archive is unpacked with unar,
+which keeps classic files' resource forks and types on macOS: the disk images
+in it are read as above, and the other files are put in an HFS+ image with
+hdiutil makehybrid, for hfsextract to read.
 
 For example, for HyperCard Online's stacks, by their type and by their header, which
 finds the stacks saved as applications too:
@@ -29,7 +33,8 @@ finds the stacks saved as applications too:
 import hashlib, json, os, struct, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
 AGENT = 'scriptview-corpus'
-IMAGES = ('.img', '.dsk', '.image', '.hfs', '.iso', '.toast', '.dmg', '.cdr', '.bin', '.po', '.2mg', '.zip')
+ARCHIVES = ('.sit', '.sea', '.hqx', '.rar', '.7z', '.lzh', '.cpt')
+IMAGES = ('.img', '.dsk', '.image', '.hfs', '.iso', '.toast', '.dmg', '.cdr', '.bin', '.po', '.2mg', '.zip') + ARCHIVES
 MAX = 1 << 30
 
 
@@ -163,10 +168,50 @@ def prodos_stacks(path, out):
     return recs
 
 
+def has_mac_files(path):
+    """Report whether a zip file holds classic Mac files, with their resource
+    forks in __MACOSX, which only unar puts back."""
+    try:
+        return any(n.startswith('__MACOSX/') for n in zipfile.ZipFile(path).namelist())
+    except zipfile.BadZipFile:
+        return False
+
+
+def unpack(tool, out, opts, path, name):
+    """Unpack an archive with unar, and copy what opts ask for out of the disk
+    images in it and out of its other files."""
+    recs = []
+    with tempfile.TemporaryDirectory() as tmp:
+        files = os.path.join(tmp, 'files')
+        subprocess.run(['unar', '-q', '-f', '-D', '-o', files, path], capture_output=True)
+        loose = False
+        for root, _, names in os.walk(files):
+            for n in names:
+                p = os.path.join(root, n)
+                rel = os.path.relpath(p, files)
+                raw_cd = open(p, 'rb').read(12) == SYNC
+                if n.lower().endswith(IMAGES) and (raw_cd or not n.lower().endswith('.bin')) and os.path.getsize(p) <= MAX:
+                    for rec in extract(tool, out, opts, p, n):
+                        rec['image'] = name + '/' + rel
+                        recs.append(rec)
+                    os.remove(p)
+                else:
+                    loose = True
+        if loose:
+            hybrid = os.path.join(tmp, 'loose.dmg')
+            subprocess.run(['hdiutil', 'makehybrid', '-quiet', '-hfs', '-o', hybrid, files], capture_output=True)
+            if os.path.exists(hybrid):
+                r = subprocess.run([tool, '-out', out, *opts, hybrid], capture_output=True, text=True)
+                recs += [dict(json.loads(line), image=name) for line in r.stdout.splitlines()]
+    return recs
+
+
 def extract(tool, out, opts, path, name):
     """Copy the files that opts ask for out of the image at path, whose name
     in its item is name, and return their index records."""
     low = name.lower()
+    if low.endswith(ARCHIVES) or low.endswith('.zip') and has_mac_files(path):
+        return unpack(tool, out, opts, path, name)
     if low.endswith('.zip'):
         recs = []
         try:
