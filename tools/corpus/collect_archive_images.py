@@ -12,7 +12,8 @@ its disk images (.img, .dsk, .image, .hfs, .iso, .toast, .dmg, .cdr, .bin,
 and .lzh), has hfsextract (tools/corpus/hfsextract) copy the files
 that its options ask for into OUTDIR/files, and deletes the images, so the
 corpus takes only the space of the files. OUTDIR/index.jsonl gets hfsextract's
-lines, with the item added, and OUTDIR/items.txt the items done. An item
+lines, with the item added, OUTDIR/items.txt the items done, and
+OUTDIR/images.txt the images done in items that aren't, which a run skips. An item
 whose download failed is left out, so the next run tries it again, and a run
 picks up where the last one stopped. Images over 1 GB are skipped.
 
@@ -253,6 +254,9 @@ def main():
     done_path = os.path.join(out, 'items.txt')
     done = set(open(done_path).read().split()) if os.path.exists(done_path) else set()
     index, done_f = open(os.path.join(out, 'index.jsonl'), 'a'), open(done_path, 'a')
+    images_path = os.path.join(out, 'images.txt')
+    images_done = set(open(images_path).read().splitlines()) if os.path.exists(images_path) else set()
+    images_f = open(images_path, 'a')
     if query.startswith('@'):
         ids = [l.split('#')[0].strip() for l in open(query[1:])]
         ids = [i for i in ids if i]
@@ -271,6 +275,7 @@ def main():
                     if size in sizes: continue
                     sizes.add(size)
                 path = os.path.join(tmp, 'image')
+                if url in images_done: continue
                 if not download(url, path):
                     failed = True
                     continue
@@ -278,6 +283,8 @@ def main():
                     rec['item'] = ident
                     index.write(json.dumps(rec, ensure_ascii=False) + '\n'); found += 1
                 os.remove(path)
+                index.flush()
+                images_f.write(url + '\n'); images_f.flush()
         index.flush()
         if failed:  # left out of items.txt, so the next run tries it again
             print(f'{n + 1}/{len(ids)} {ident}: FAILED, {found} files', flush=True)
