@@ -89,6 +89,15 @@ python3 tools/corpus/collect_supercard_apps.py ~/scriptview-corpus/classic/super
 
 discmaster's search by detection finds text, so the first commands keep only the files of SuperCard's file types. The standalones are applications with any creator, so the second command reads the first 160 bytes of every application on the discs that have projects, and takes the ones whose data fork starts with a project's header. The folder also has 587 files that aren't projects: resource forks that discmaster lists on their own, 41 files from Mac3D, which uses the `MDOC` type, and other programs' data files. scriptview must turn them all away.
 
+## Collecting the rest
+
+The sets in [Missing](#missing) are being collected again from the sources below, with `collect_archive_images.py` and lists of items in `classic/lists` in the corpus folder. The collector reads raw CD images, with 2,352-byte sectors, zip files of disk images, and Apple II ProDOS disks, which it reads itself, for HyperCard IIGS stacks.
+
+- Japanese stacks: JHUG 94 Vol. 3, *Hyper Best*, and other Japanese discs and floppies on archive.org. JHUG CD-ROM '96 isn't on archive.org or discmaster.
+- European stacks: magazine discs that discmaster doesn't have, such as the 29 discs of the French Maxi Mac, and Italian, Polish, and Spanish discs.
+- HyperCard IIGS stacks: every IIGS disk in the Asimov archive, through its mirror at mirrors.apple2.org.za, the 1,812 disks of the European IIGS collection on archive.org, `softwarelibrary_apple_iigs_euro`, and the IIGS System Software beta CD.
+- Classic scripts: about 180 localized Mac OS install and restore CDs on archive.org, in 18 languages.
+
 ## Missing
 
 The corpora were first collected on another disk, which is gone. These parts of them haven't been collected again:
