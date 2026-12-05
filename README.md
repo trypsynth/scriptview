@@ -72,7 +72,7 @@ scriptview is tested against `osadecompile` on two sets of scripts:
 - The 163 compiled scripts that ship with macOS 26: all 163 match.
 - 12,107 compiled scripts from 4,557 public AppleScript repositories on GitHub, decompiled by `osadecompile` on new installs of macOS 12, 13, 14, 15, and 26, in virtual machines, and on a Mac with macOS 27. With `--macos` and the same version, scriptview matches 12,096 of them on macOS 12, 12,099 on macOS 13 to 26, and 12,074 on macOS 27.
 
-Most of the scripts that don't match are a known difference: `osadecompile` drops parentheses that `do shell script ("x" as string)` needs, and scriptview keeps them. The rest are apps that the Mac with macOS 27 has installed, and a few scripts that `osadecompile` prints in a way that depends on the Mac. For details, see [Testing](docs/applescript/testing.md).
+Most of the scripts that don't match are a known difference: `osadecompile` drops parentheses that `do shell script ("x" as string)` needs, and scriptview keeps them. The rest are apps that the Mac with macOS 27 has installed, and a few scripts that `osadecompile` prints in a way that depends on the Mac. For details, see [Testing](docs/testing/applescript.md).
 
 ### Run-only scripts
 

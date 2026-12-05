@@ -8,7 +8,7 @@ import (
 // osadecompile prints a script differently on different versions of macOS,
 // because the versions ship different applications and dictionaries. These
 // tables come from comparing osadecompile's output for the same 12,107
-// scripts on macOS 12, 13, 14, 15, 26, and 27 (see docs/applescript/testing.md).
+// scripts on macOS 12, 13, 14, 15, 26, and 27 (see docs/testing/applescript.md).
 //
 // By default scriptview prints the best source it can: every application by
 // its name, with every dictionary that scriptview has and, on a Mac, the

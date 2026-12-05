@@ -1,6 +1,6 @@
 # Automator workflow format
 
-Automator saves a workflow as a property list named `document.wflow`. Apple doesn't document its layout. This page comes from reading the 3,660 workflows in the test corpus (see [Testing](#testing)) and the ones that ship with macOS.
+Automator saves a workflow as a property list named `document.wflow`. Apple doesn't document its layout. This page comes from reading the 3,660 workflows in the test corpus (see [Testing Automator and Shortcuts](../testing/automator-and-shortcuts.md)) and the ones that ship with macOS.
 
 ## Where the file is
 
@@ -135,8 +135,3 @@ ls "$@"
 
 With `-o`, a workflow's result goes in a `.txt` file named after its bundle, such as `Rename.workflow.txt`.
 
-## Testing
-
-The corpus is 3,660 workflows from 1,759 public repositories on GitHub. `tools/corpus/collect_workflows.py` collects them, and `tools/corpus/check_workflows.py` checks scriptview against them. The check reads each file again with Python's `plistlib`, a separate reader, builds the listing that scriptview should print, with each action's settings and the workflow's variables, and compares the two. All 3,647 that `plistlib` can read match, including three with raw control characters, which the check restores the same way.
-
-The other 13 aren't well-formed XML. Most are hand-edited workflows with a bare `&` or `<`, a NUL, or a bad integer: scriptview prints nine of them, but the check can't verify them. Three are templates or broken files, which scriptview reports as errors. One is a symbolic link that GitHub stores as text.

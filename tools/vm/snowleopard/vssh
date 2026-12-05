@@ -1,0 +1,9 @@
+#!/bin/bash
+# vssh CMD...: run a command as root in the Mac OS X 10.6 guest over SSH,
+# with the key id_vm in $VMDIR or ~/scriptview-vms. 10.6's sshd offers only
+# old algorithms, which current OpenSSH turns off unless asked.
+exec ssh -q -i "${VMDIR:-$HOME/scriptview-vms}/id_vm" \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 \
+  -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa \
+  -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group-exchange-sha1 \
+  -p 2222 root@127.0.0.1 "$@"

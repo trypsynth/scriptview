@@ -21,7 +21,6 @@ Printing:
 
 About these notes:
 
-- [Testing](applescript/testing.md): probes, corpora, round trips, classic scripts, and fuzzing.
 - [Sources](applescript/sources.md): documentation, papers, mailing list posts, and tools.
 
 ## Automator
@@ -44,4 +43,12 @@ About these notes:
 
 - [Text encodings](text-encodings.md): the encodings of classic Mac OS, and how scriptview tells which one a file uses.
 - [Disk images](disk-images.md): the HFS and HFS+ volumes of classic Mac disks, and the files that wrap them.
-- [Testing the classic formats](classic-testing.md): the sets of stacks, projects, and classic scripts that scriptview is tested on, what's checked, and what's still wrong.
+
+## Testing
+
+- [Testing](testing/README.md): how each format is tested, and against what.
+- [Corpora](testing/corpora.md): the sets of real files that scriptview is tested on, where they come from, and how to collect them again.
+- [Testing AppleScript](testing/applescript.md): probes, comparisons with `osadecompile`, round trips, versions of macOS, classic scripts, and fuzzing.
+- [Testing the classic formats](testing/classic.md): sweeps, the checks on stacks and projects, comparing builds, and fuzzing.
+- [Testing Automator and Shortcuts](testing/automator-and-shortcuts.md): the checks against `plistlib`.
+- [Virtual machines](testing/virtual-machines.md): older versions of macOS for `osadecompile`'s output, from macOS 12 back to Mac OS X 10.6.

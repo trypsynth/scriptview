@@ -263,4 +263,4 @@ The compiler discards some things, and no decompiler can recover them:
 - Whether you wrote `on run`, except in the cases in [The run handler](#the-run-handler).
 - The order of top-level statements relative to handlers and properties.
 
-To check the result, compile the decompiled source again and compare the new bytecode with the original. See [Testing](testing.md).
+To check the result, compile the decompiled source again and compare the new bytecode with the original. See [Testing AppleScript](../testing/applescript.md).

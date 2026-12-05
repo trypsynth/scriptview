@@ -9,7 +9,7 @@ The counts come from scriptview's own parser, run over four sets of scripts:
 - AppleScript 1.0: 117 scripts from Apple's 1993 and 1994 discs, with the versions 0.98 and 1.00.
 - AppleScript 1.1: 33 classic Mac OS scripts from the same discs, with the version 1.10.
 
-The AppleScript 1.0b1 beta set, 26 scripts, appears where it differs. For how the sets were built, see [Testing](testing.md).
+The AppleScript 1.0b1 beta set, 26 scripts, appears where it differs. For how the sets were built, see [Testing AppleScript](../testing/applescript.md).
 
 Each count is the number of scripts that contain the structure at least once. Unless an item says otherwise, the four numbers are in the order GitHub, macOS, AppleScript 1.0, and AppleScript 1.1.
 

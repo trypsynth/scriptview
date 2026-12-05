@@ -1,6 +1,6 @@
 # Sources
 
-Apple never documented the compiled script format, but some published material helps. This page lists the sources that these notes rely on, and what each one contributes. Most of the rest comes from compiling small scripts and reading the bytes. See [Testing](testing.md).
+Apple never documented the compiled script format, but some published material helps. This page lists the sources that these notes rely on, and what each one contributes. Most of the rest comes from compiling small scripts and reading the bytes. See [Testing AppleScript](../testing/applescript.md).
 
 ## Apple documentation
 

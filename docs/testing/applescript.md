@@ -1,6 +1,6 @@
-# Testing
+# Testing AppleScript
 
-The format has no documentation, so the reference for every rule is the behavior of Apple's own tools: `osacompile`, which compiles, and `osadecompile`, which prints. scriptview is tested in four ways: probes, corpora, classic scripts, and fuzzing.
+The format has no documentation, so the reference for every rule is the behavior of Apple's own tools: `osacompile`, which compiles, and `osadecompile`, which prints. scriptview is tested with probes, comparisons with `osadecompile` on large sets of real scripts, round trips through the compiler, and fuzzing. [Corpora](corpora.md) describes the sets of scripts.
 
 ## Probes
 
@@ -17,14 +17,9 @@ The probes are in `testdata/scripts`. On a Mac, `go run ./tools/genscripts` comp
 
 Note: Compiling a script that talks to an app makes macOS load that app's dictionary, which can launch the app. For System Events, macOS asks for permission first.
 
-## Corpora
+## Real scripts
 
-Probes only find what you think to test. To find the rest, scriptview is compared with `osadecompile` on two large sets of real scripts:
-
-- The compiled scripts that ship with macOS, in `/Library/Scripts` and `/System/Library`. macOS 26 has 163.
-- Scripts from the 4,535 repositories that GitHub lists as AppleScript, found with `gh search repos --language=AppleScript`, with one search for each year of creation. The `.applescript` files are compiled on a Mac, and the `.scpt` files that the repositories contain are added. With duplicates removed, the set has 14,878 files, of which 2,621 are plain text saved as `.scpt`. Two repositories that collect AppleScript malware are left out: the macOS malware scanner flags their files, and they add nothing that the other scripts don't cover.
-
-These scripts belong to their authors, so they aren't in the repository. `tools/corpus/collect_scripts.py` builds the same kind of set: it runs the searches, downloads the files, compiles the sources, and writes a list of the distinct files for the tools described here. Pass `--skip` with the names of repositories to leave out.
+Probes only find what you think to test. To find the rest, scriptview is compared with `osadecompile` on large sets of real scripts: the scripts that ship with macOS, and the scripts in public repositories on GitHub. See [Corpora](corpora.md#applescript).
 
 ### Comparing with osadecompile
 
@@ -60,7 +55,7 @@ Without `--macos`, about 60 fewer give the same bytecode. The rest of the differ
 
 ### Versions of macOS
 
-`osadecompile` prints some scripts differently on different versions of macOS. `tools/corpus/versions.py` runs `osadecompile` and `osacompile` on the GitHub set in virtual machines, with Cirrus Labs' images of macOS 12 to 26 and tart, and saves the output of each version. `osacapture` does the same on the Mac it runs on. With the outputs saved, a comparison with any version needs no virtual machine: `tools/corpus/compare_versions.py` runs scriptview with `--macos` and each version, and compares its output with that version's. On Apple silicon, macOS 12 is the oldest version that runs in a virtual machine.
+`osadecompile` prints some scripts differently on different versions of macOS. `tools/corpus/versions.py` runs `osadecompile` and `osacompile` on the GitHub set in [virtual machines](virtual-machines.md) of macOS 12 to 26, and saves the output of each version. `osacapture` does the same on the Mac it runs on. With the outputs saved, a comparison with any version needs no virtual machine: `tools/corpus/compare_versions.py` runs scriptview with `--macos` and each version, and compares its output with that version's.
 
 The results, with `--macos` and each version, of 12,107 scripts:
 
@@ -70,29 +65,32 @@ The results, with `--macos` and each version, of 12,107 scripts:
 | 13.7, 14.8, 15.7, 26.6 | 12,099 |
 | 27.2 | 12,074 |
 
-The differences between the versions come from the apps that they ship and from a few changes to dictionaries and date formats. See [Applications](applications.md#versions). The printer itself is the same on all of them. On macOS 27, the test Mac had Xcode and other apps installed, which a new install lacks.
+The differences between the versions come from the apps that they ship and from a few changes to dictionaries and date formats. See [Applications](../applescript/applications.md#versions). The printer itself is the same on all of them. On macOS 27, the test Mac had Xcode and other apps installed, which a new install lacks.
 
 Most of the remaining differences have causes outside scriptview:
 
 - Scripts for apps that aren't installed. `osadecompile` names their terms from the app's dictionary, and scriptview prints raw codes, or the other way around for an app that scriptview knows. In the round trip, some of these scripts don't compile without the app, or compile a raw code to something else. Some need access that macOS denies the compiler, or name a remote machine that it tries to reach.
 - Scripts compiled by old versions of AppleScript, whose code the current compiler writes differently: an extra `GetResult` at the end of a script, or `time string of (current date)` as two references.
-- `do shell script ("x" as string)`, where `osadecompile` drops parentheses that the script needs. See [Output quirks](quirks.md).
+- `do shell script ("x" as string)`, where `osadecompile` drops parentheses that the script needs. See [Output quirks](../applescript/quirks.md).
 
 ## Classic scripts
 
-Scripts from before Mac OS X come from Apple's discs of 1993 and 1994, through archive.org mirrors:
+### AppleScript 1.1 and later
 
-- The AppleScript Developer's Toolkit, with 48 scripts.
-- The Developer CD Series, from October 1993 to May 1994.
-- *AppleScript: The Beta Release*, with AppleScript 1.0b1.
-- The floppies of *The Tao of AppleScript*, second edition, with AppleScript 1.1.
+Current macOS opens the scripts of AppleScript 1.1 and later, so `osadecompile` gives a reference for them, as for any other script: run `compare.py` on the [classic scripts](corpora.md#classic-scripts), with scriptview's `--macos` set to the Mac's version. 17,051 of the 48,624 are run-only, or otherwise give no output from `osadecompile`, which the comparison skips. Of the other 31,573, on macOS 27:
 
-Apart from the Toolkit, these discs hold 117 different AppleScript 1.0 scripts, 33 classic scripts from AppleScript 1.1, and 26 from the beta. 64 of the AppleScript 1.0 scripts are run-only: the speech rules that ship with PlainTalk. The rest are sample scripts that came with AppleScript, and scripts that came with other programs, such as JPEGView.
+- 25,941 match.
+- 5,112 differ only where scriptview reads more than `osadecompile` does. They have text in Japanese, Chinese, Korean, and other encodings, which `osadecompile` reads as Mac Roman. Or they use the terms of classic applications, such as the Finder's `system folder`, where `osadecompile` prints raw codes such as `«class macs»`.
+- 520 have other differences, to be fixed. The largest groups are the names of applications that macOS renames, such as Disk Copy, which `osadecompile` prints as DiskImageMounter; escapes in strings; and the space before a `¬`.
 
-Current macOS doesn't open any AppleScript 1.0 script, so there's no reference output. These checks replace it:
+On a sample of 100 of these scripts, Mac OS X 10.6, in a [virtual machine](virtual-machines.md#mac-os-x-106), printed the same as macOS 27 for all but 2, one of them in the format of a date.
+
+### AppleScript 1.0 and the beta
+
+The scripts on [Apple's discs of 1993 and 1994](corpora.md#apples-discs-of-1993-and-1994) are the test of AppleScript 1.0 and its beta. Current macOS doesn't open any AppleScript 1.0 script, so there's no reference output. Mac OS X 10.6 opened 14 of a sample of 59 AppleScript 1.0 scripts from the larger set, and failed on the rest with "RefID doesn't match". These checks replace it:
 
 - Every script decompiles with no placeholders left, and the output reads correctly by hand.
-- The scripts that still have a syntax tree also decompile from their bytecode alone, as if they were run-only, and the two results agree. This check found the AppleScript 1.0 differences in handler parameters, list literals, and script objects that [File format](file-format.md#applescript-10-files) lists.
+- The scripts that still have a syntax tree also decompile from their bytecode alone, as if they were run-only, and the two results agree. This check found the AppleScript 1.0 differences in handler parameters, list literals, and script objects that [File format](../applescript/file-format.md#applescript-10-files) lists.
 
 The beta scripts have a better reference: the beta CD has plain-text copies of 16 of its 26 compiled scripts. scriptview's output matches them, apart from these differences:
 
@@ -105,11 +103,9 @@ The other 10 beta scripts belong to SimpleDialog, a sample app, and have no text
 
 Apple owns these scripts, so they aren't in the repository. The tests use synthetic files instead.
 
-A much larger set, 51,161 classic scripts from software CDs, tests that every script reads. See [Testing the classic formats](../classic-testing.md).
-
 ## Fuzzing
 
-`go test -fuzz FuzzDecompile ./scpt` feeds scriptview damaged files. Fuzzing found these bugs:
+`go test -fuzz FuzzDecompile ./internal/scpt` feeds scriptview damaged files. Fuzzing found these bugs:
 
 - Nodes that refer to themselves, which made the printer recurse until it crashed.
 - A list of call arguments that loops back on itself, which made one function run forever.
