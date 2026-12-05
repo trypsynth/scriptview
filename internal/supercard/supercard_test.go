@@ -358,6 +358,66 @@ func TestProtected(t *testing.T) {
 	}
 }
 
+// TestDetokenize rebuilds a tokenized script, with the header before its
+// pool and without it.
+func TestDetokenize(t *testing.T) {
+	// The script, in Mac Roman: \xb3 is ≥.
+	source := "on mouseUp\r  put (x) into cd fld \"a\"\r  -- a comment\r  if x \xb3 2 then go cd 1\rend mouseUp\r"
+	items := []struct {
+		code uint16
+		text string
+	}{
+		{11128, "on"}, {2079, "mouseUp"}, {0, "\r"},
+		{2110, "put"}, {5, "("}, {4, "x"}, {6, ")"}, {10011, "into"}, {11026, "cd"}, {11065, "fld"}, {2, `"a"`}, {0, "\r"},
+		{10010, "if"}, {4, "x"}, {1014, "\xb3"}, {3, "2"}, {10019, "then"}, {2059, "go"}, {11026, "cd"}, {3, "1"}, {0, "\r"},
+		{10006, "end"}, {2079, "mouseUp"}, {0, "\r"},
+	}
+	var pool, toks []byte
+	at := 0
+	for _, it := range items {
+		at += strings.Index(source[at:], it.text)
+		off, link := at, uint16(0xFFFF)
+		if it.code >= 2 && it.code <= 4 {
+			off = len(pool)
+			pool = append(pool, it.text...)
+		}
+		if it.code == 2079 {
+			link = 22 // a handler's name links to its end
+		}
+		toks = binary.BigEndian.AppendUint16(toks, it.code)
+		toks = binary.BigEndian.AppendUint16(toks, uint16(off))
+		toks = binary.BigEndian.AppendUint16(toks, uint16(len(it.text)))
+		toks = binary.BigEndian.AppendUint16(toks, link)
+		toks = append(toks, 0, 0, 0, 0)
+		at += len(it.text)
+	}
+	toks = append(toks, 0, 1, 0, byte(len(source)), 0, 1, 0xFF, 0xFF, 0, 0, 0, 0)
+	body := binary.BigEndian.AppendUint32(nil, uint32(len(pool)))
+	body = append(append(body, pool...), toks...)
+	bare := append(append([]byte{}, tokenized...), body...)
+	header := append(append(append([]byte{}, tokenized...), make([]byte, 36)...), tokenized...)
+	headed := append(header, body...)
+	want := Detokenized + "on mouseUp\nput (x) into cd fld \"a\"\nif x ≥ 2 then go cd 1\nend mouseUp"
+	ps := &parser{}
+	for name, r := range map[string][]byte{"bare": bare, "headed": headed} {
+		if got := ps.scriptRecord(r); got != want {
+			t.Errorf("%s: got\n%s", name, got)
+		}
+	}
+	for _, tc := range []struct {
+		code uint16
+		n    int
+		want string
+	}{
+		{11216, 2, "wd"}, {11216, 6, "window"}, {10014, 2, "of"}, {1018, 1, "="}, {1018, 2, "is"},
+		{1019, 2, "<>"}, {5024, 1, ","}, {5024, 5, "comma"}, {9999, 3, "«token 9999»"},
+	} {
+		if got := tokenText(tc.code, tc.n); got != tc.want {
+			t.Errorf("tokenText(%d, %d) = %q, want %q", tc.code, tc.n, got, tc.want)
+		}
+	}
+}
+
 func TestIsProject(t *testing.T) {
 	data := sample(1, 0).bytes()
 	for _, bad := range [][]byte{

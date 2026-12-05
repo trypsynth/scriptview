@@ -693,16 +693,26 @@ var (
 	tokenized = []byte{0x13, 0x45, 0x77, 0xFF}
 )
 
-// Tokenized is what scriptview prints for a tokenized script.
+// Tokenized is what scriptview prints for a tokenized script that it can't
+// read.
 const Tokenized = "-- (a tokenized script, which has no source text for scriptview to read)"
+
+// Detokenized starts a script that scriptview rebuilt from its tokens.
+const Detokenized = "-- (rebuilt from a tokenized script, without its comments)\n"
 
 // scriptRecord decodes a script record: the text, a NUL, and the script
 // editor's state, ending in its window's rectangle. A protected script is
 // XORed with 0xFD after an 8-byte marker, either all of it or the text
-// before its last carriage return. Standalones from SuperCard 1 can keep
-// their scripts tokenized, with no source text.
+// before its last carriage return. Standalones from SuperCard 2 can keep
+// their scripts tokenized, with no source text: see detokenize.
 func (ps *parser) scriptRecord(r []byte) string {
 	if bytes.HasPrefix(r, tokenized) {
+		if s, ok := ps.detokenize(r); ok {
+			if strings.TrimSpace(s) == "" {
+				return ""
+			}
+			return Detokenized + s
+		}
 		return Tokenized
 	}
 	if bytes.HasPrefix(r, protected) {

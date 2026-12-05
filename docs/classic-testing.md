@@ -130,5 +130,4 @@ Without `-fuzzminimizetime`, the fuzzer can spend minutes making each new input 
 ## Known gaps
 
 - Real compressed `.dmg` images haven't been tested.
-- scriptview doesn't read the tokenized scripts of SuperCard 1 standalones.
 - 28 projects in the corpus were saved by several versions of SuperCard. Comparing each version's output would check the rules for each format, but it hasn't been done.

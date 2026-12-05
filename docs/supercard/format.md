@@ -113,9 +113,37 @@ A menu's block has its script, then a record with its items, then its name last.
 
 ## Protected and tokenized scripts
 
+### Protected scripts
+
 A protected script, from SuperCard 3 or 4, starts with `CE%` and five zero bytes. The rest of the record is XORed with 0xFD, either all of it or the text before its last carriage return, with the carriage return, the NUL, and the editor state left as they are.
 
-Standalones made with SuperCard 1 can store their scripts tokenized, starting with the bytes 13 45 77 FF, then a pool of names and literals and a stream of tokens. They have no source text. Reading them would take SuperCard's table of tokens, from its runtime's code, so scriptview prints a comment in place of each one. 52 of the 876 files have tokenized scripts.
+### Tokenized scripts
+
+SuperCard 2's Standalone Maker can store a standalone's scripts tokenized, without their text. A tokenized script starts with the bytes 13 45 77 FF. Either the same 4 bytes come again at 40, after a header, or the pool follows at once. The pool is its length, 4 bytes, then the script's names, strings, and numbers, run together. Then come the tokens, 12 bytes each:
+
+| Offset | Size | Value |
+| --- | --- | --- |
+| 0 | 2 | the code |
+| 2 | 2 | the token's offset in the script's text, or for a name, string, or number, in the pool |
+| 4 | 2 | its length |
+| 6 | 2 | a link: FFFF, or after a handler's name and in control structures, it seems, another token's place |
+| 8 | 4 | 0 |
+
+The codes:
+
+| Code | Token |
+| --- | --- |
+| 0 | the end of a line |
+| 1 | the end of the script |
+| 2, 3, 4 | a string, with its quotes, a number, and a name, from the pool |
+| 5, 6 | `(` and `)` |
+| 1000 and up | a word or an operator |
+
+The words come from a table in the runtime that every SuperCard 2 standalone carries, in its `DATA` resource: a code, then a pointer to the word. `tools/gensctokens` reads it into `internal/supercard/tokens.tsv`, 697 codes, the same in every standalone in the corpus. Words with the same meaning share a code, such as `card` and `cd`, or `=` and `is`, and the token's length tells which one the script had. `in` and `of` share a code and a length, so scriptview prints `of`, which is right wherever either is. The operators that aren't words aren't in the table. They come from where they stand in scripts: 1001 is `+`, 1003 `^`, 1004 `*`, 1005 `/`, 1008 `-`, 1009 `&`, 1010 `&&`, 1011 `<`, 1012 `>`, 1013 `≤` or `<=`, 1014 `≥` or `>=`, 1018 `=` or `is`, and 1019 `≠` or `<>`. The comma has the code of the constant `comma`, with a length of 1.
+
+The tokens leave out comments, so scriptview rebuilds each line from its tokens, under a comment that says the script was rebuilt, and indents the lines as for other scripts. A token's offset tells whether a space came before it. Names, strings, and numbers have no offset in the script, so they get spaces when the room before the next token allows it.
+
+In the corpus, 16,542 tokenized scripts in 140 files, with duplicates, all decode, with no unknown tokens.
 
 ## Text encoding
 

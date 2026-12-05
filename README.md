@@ -163,7 +163,7 @@ scriptview was tested on 38,879 stacks without a failure. Its indentation matche
 
 SuperCard was a rival to HyperCard, with color, several windows, and its own menus. Give scriptview a SuperCard project, from SuperCard 1.0 to 4.5, and it prints every script in it: the project's, each window's, background's, and card's, each graphic's, button's, and field's, and each menu's and menu item's. As with stacks, a comment names each object, such as `-- card button "OK" of card "Home" of window "Main"`, and the scripts are indented the way HyperCard indents HyperTalk.
 
-It also reads standalone applications built with SuperCard, which carry their project in their data fork, and scripts that their author protected. Standalones from SuperCard 1 can store their scripts tokenized, without their source text. scriptview doesn't read those yet, and prints a comment in place of each one.
+It also reads standalone applications built with SuperCard, which carry their project in their data fork, and scripts that their author protected. Standalones from SuperCard 2 can store their scripts tokenized, without their source text: scriptview rebuilds each script from its tokens, without its comments.
 
 `scriptview text` prints the text in the project's fields instead: each card's own fields, and its text in its background's fields. A background field also keeps the text it showed on the card that was open when the project was saved, which can be newer than that card's copy. scriptview prints that text under the background when no card has it.
 
