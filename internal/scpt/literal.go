@@ -59,7 +59,9 @@ func displayAppName(file string) string {
 	if appPresent(name) {
 		return name
 	}
-	return file
+	// An application it can't find, by the name of its file, which macOS
+	// prints decomposed, as file names are.
+	return decompose(file)
 }
 
 // macEpoch is the zero point of classic Mac OS LongDateTime values.
@@ -145,4 +147,76 @@ func quoteAS(s string) string {
 	s = strings.ReplaceAll(s, "\r", "\n")
 	s = strings.ReplaceAll(s, contMarkByte, "") // cannot occur in real text
 	return `"` + s + `"`
+}
+
+// decomposed holds the canonical decompositions of the letters with accents
+// in Mac Roman, and of ≠: the form that macOS gives the names of files.
+var decomposed = map[rune]string{
+	'Ä': "A\u0308",
+	'Å': "A\u030a",
+	'Ç': "C\u0327",
+	'É': "E\u0301",
+	'Ñ': "N\u0303",
+	'Ö': "O\u0308",
+	'Ü': "U\u0308",
+	'á': "a\u0301",
+	'à': "a\u0300",
+	'â': "a\u0302",
+	'ä': "a\u0308",
+	'ã': "a\u0303",
+	'å': "a\u030a",
+	'ç': "c\u0327",
+	'é': "e\u0301",
+	'è': "e\u0300",
+	'ê': "e\u0302",
+	'ë': "e\u0308",
+	'í': "i\u0301",
+	'ì': "i\u0300",
+	'î': "i\u0302",
+	'ï': "i\u0308",
+	'ñ': "n\u0303",
+	'ó': "o\u0301",
+	'ò': "o\u0300",
+	'ô': "o\u0302",
+	'ö': "o\u0308",
+	'õ': "o\u0303",
+	'ú': "u\u0301",
+	'ù': "u\u0300",
+	'û': "u\u0302",
+	'ü': "u\u0308",
+	'≠': "=\u0338",
+	'À': "A\u0300",
+	'Ã': "A\u0303",
+	'Õ': "O\u0303",
+	'ÿ': "y\u0308",
+	'Ÿ': "Y\u0308",
+	'Â': "A\u0302",
+	'Ê': "E\u0302",
+	'Á': "A\u0301",
+	'Ë': "E\u0308",
+	'È': "E\u0300",
+	'Í': "I\u0301",
+	'Î': "I\u0302",
+	'Ï': "I\u0308",
+	'Ì': "I\u0300",
+	'Ó': "O\u0301",
+	'Ô': "O\u0302",
+	'Ò': "O\u0300",
+	'Ú': "U\u0301",
+	'Û': "U\u0302",
+	'Ù': "U\u0300",
+}
+
+// decompose returns s in the decomposed form that file names take on macOS,
+// for the characters of Mac Roman: É becomes E and a combining acute accent.
+func decompose(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if d, ok := decomposed[r]; ok {
+			b.WriteString(d)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

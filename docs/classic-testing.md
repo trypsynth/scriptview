@@ -35,6 +35,14 @@ The set also has 30 files from another program that uses SuperCard's `MDOC` file
 
 There are 51,161 distinct compiled AppleScripts from before Mac OS X: about 48,400 from about 3,570 discmaster discs, and about 3,900 from 63 localized disc images on archive.org. 50,580 have the header of AppleScript 1.1 and later, 489 of AppleScript 1.0, and 28 of the beta. These scripts test the readers of classic files and text encodings. The scripts on Apple's own discs are a smaller set with references of their own: see [Classic scripts](applescript/testing.md#classic-scripts).
 
+Current macOS opens the scripts of AppleScript 1.1 and later, so `osadecompile` gives a reference for them, as for any other script: run `tools/corpus/compare.py` on the files with scriptview's `--macos` set to the Mac's version. Of the 48,624 scripts collected in December 2026, 17,051 are run-only, or otherwise give no output from `osadecompile`, which the comparison skips. Of the other 31,573, on macOS 27:
+
+- 25,801 match.
+- 5,103 differ only where scriptview reads more than `osadecompile` does. They have text in Japanese, Chinese, Korean, and other encodings, which `osadecompile` reads as Mac Roman. Or they use the terms of classic applications, such as the Finder's `system folder`, where `osadecompile` prints raw codes such as `«class macs»`.
+- 669 have other differences, to be fixed.
+
+On a sample of 100 of these scripts, Mac OS X 10.6, in a virtual machine, printed the same as macOS 27 for all but 2, one of them in the format of a date. It opened 14 of a sample of 59 AppleScript 1.0 scripts, which macOS 27 doesn't open at all; the others fail with "RefID doesn't match".
+
 ### Collecting them again
 
 The corpora were collected again in December 2026, with the tools in `tools/corpus`:

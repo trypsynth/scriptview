@@ -445,9 +445,28 @@ func (dc *decompState) copyStmt(n nodeRec, depth int) []string {
 	return indentedLine(depth, "copy "+dc.operand(n.children[0])+" to "+dc.expr(n.children[1]))
 }
 
+// emptyRef reports whether ref is an empty slot: a ref with no node, name,
+// or value, which is how a line with no statement stores it, and how
+// AppleScript 1.1 stores a return without a value.
+func (dc *decompState) emptyRef(ref nodeID) bool {
+	if n, ok := dc.nodes[ref]; ok && n.typ == nodeLiteral && len(n.children) == 1 {
+		ref = n.children[0] // the literal that holds the slot
+	}
+	if ref >= 0 {
+		return false
+	}
+	if _, ok := dc.nodes[ref]; ok {
+		return false
+	}
+	_, isInt := dc.intByRef[ref]
+	_, isEvent := dc.evCode[ref]
+	_, isCode := dc.osCode[ref]
+	return !isInt && !isEvent && !isCode && dc.refName[ref] == "" && dc.wrapType[ref] != wrapAppTerm
+}
+
 // returnStmt prints a return statement with an optional value.
 func (dc *decompState) returnStmt(n nodeRec, depth int) []string {
-	if ch := child(n, 0); ch != 0 {
+	if ch := child(n, 0); ch != 0 && !dc.emptyRef(ch) {
 		return indentedLine(depth, "return "+dc.stmtExpr(ch))
 	}
 	return indentedLine(depth, "return")

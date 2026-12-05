@@ -73,7 +73,68 @@ func (dc *decompState) litRef(ch nodeID) string {
 	if txt, ok := dc.wrappedText(ch); ok {
 		return quoteAS(txt)
 	}
+	if dc.wrapType[ch] == wrapObject {
+		if s, ok := dc.objectRef(ch); ok {
+			return s
+		}
+	}
+	if w := dc.wraps[ch]; dc.wrapType[ch] == wrapList && len(w) == 2 && dc.wrapType[w[1]] == wrapItems && dc.helperDepth <= maxNesting {
+		// A precompiled list: [count, items].
+		items0, ok := dc.wraps[w[1]]
+		if !ok {
+			return fmt.Sprintf("<lit%d>", ch)
+		}
+		dc.helperDepth++
+		defer func() { dc.helperDepth-- }()
+		var items []string
+		for _, it := range items0 {
+			items = append(items, dc.litRef(it))
+		}
+		return "{" + strings.Join(items, ", ") + "}"
+	}
 	return fmt.Sprintf("<lit%d>", ch)
+}
+
+// objectRef prints a precompiled object reference, as a recorded script
+// stores the objects of the commands it recorded: file "Read Me" of
+// folder "Docs" of startup disk. The chain ends at the application the
+// command went to, which is left out, as Script Editor leaves it out.
+func (dc *decompState) objectRef(ref nodeID) (string, bool) {
+	if dc.helperDepth > maxNesting {
+		return "", false // damaged file: cyclic references
+	}
+	dc.helperDepth++
+	defer func() { dc.helperDepth-- }()
+	w := dc.wraps[ref]
+	of := func(container nodeID) (string, bool) {
+		if _, ok := dc.appByID[container]; ok {
+			return "", true
+		}
+		s, ok := dc.objectRef(container)
+		return " of " + s, ok
+	}
+	switch dc.wrapType[ref] {
+	case wrapObject: // [reference]
+		if len(w) == 1 {
+			return dc.objectRef(w[0])
+		}
+	case wrapSpecifier: // [container, property]
+		if len(w) == 2 {
+			rest, ok := of(w[0])
+			return dc.name(w[1]) + rest, ok
+		}
+	case wrapEvery: // [container, class]
+		if len(w) == 2 {
+			rest, ok := of(w[0])
+			return "every " + dc.className(w[1]) + rest, ok
+		}
+	case wrapNamed: // [container, class, name or index]
+		if len(w) == 3 {
+			rest, ok := of(w[0])
+			return dc.className(w[1]) + " " + dc.litRef(w[2]) + rest, ok
+		}
+	}
+	return "", false
 }
 
 // callExpr renders an 'I' call node: [name, args, labeled params].

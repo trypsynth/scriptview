@@ -1,0 +1,75 @@
+package scpt
+
+import "testing"
+
+// TestObjectRef prints the precompiled object references that recorded
+// scripts store as the objects of their commands, as osadecompile does.
+func TestObjectRef(t *testing.T) {
+	dc := newBuilder().dc
+	dc.scopes = []string{"Finder"}
+	dc.appByID[1] = "Finder.app"
+	code := func(id nodeID, c string) { dc.osCode[id] = c }
+	wrap := func(id nodeID, typ byte, refs ...nodeID) {
+		dc.wraps[id] = refs
+		dc.wrapType[id] = typ
+	}
+	code(-1, "sdsk")
+	code(-2, "cfol")
+	code(-3, "file")
+	code(-4, "trsh")
+	code(-5, "cwin")
+	dc.comments[10] = "Docs"
+	dc.comments[11] = "Read Me"
+
+	// file "Read Me" of folder "Docs" of startup disk
+	wrap(20, wrapSpecifier, 1, -1)
+	wrap(21, wrapNamed, 20, -2, 10)
+	wrap(22, wrapNamed, 21, -3, 11)
+	wrap(23, wrapObject, 22)
+	// trash
+	wrap(30, wrapSpecifier, 1, -4)
+	wrap(31, wrapObject, 30)
+	// every window
+	wrap(40, wrapEvery, 1, -5)
+	wrap(41, wrapObject, 40)
+	// {folder "Docs", trash}
+	wrap(50, wrapNamed, 1, -2, 10)
+	wrap(51, wrapObject, 50)
+	wrap(52, wrapItems, 51, 31)
+	dc.intByRef[-6] = 2
+	wrap(53, wrapList, -6, 52)
+
+	for _, c := range []struct {
+		ref  nodeID
+		want string
+	}{
+		{23, `file "Read Me" of folder "Docs" of startup disk`},
+		{31, "trash"},
+		{41, "every window"},
+		{53, `{folder "Docs", trash}`},
+	} {
+		if got := dc.litRef(c.ref); got != c.want {
+			t.Errorf("ref %d: got %q, want %q", c.ref, got, c.want)
+		}
+	}
+}
+
+// TestBareReturn prints a return whose value is an empty slot, as
+// AppleScript 1.1 stores a return without a value, as a bare return.
+func TestBareReturn(t *testing.T) {
+	dc := newBuilder().dc
+	dc.refName[-1] = ""
+	dc.nodes[2] = nodeRec{typ: nodeLiteral, children: []nodeID{-1}}
+	ret := nodeRec{typ: nodeReturn, children: []nodeID{2}}
+	if got := dc.returnStmt(ret, 0); len(got) != 1 || got[0] != "return" {
+		t.Errorf("got %q, want return", got)
+	}
+}
+
+// TestDecompose decomposes the accented letters of Mac Roman, as macOS
+// decomposes the names of files.
+func TestDecompose(t *testing.T) {
+	if got, want := decompose("Éditeur ≠ Ñ"), "Éditeur ≠ Ñ"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

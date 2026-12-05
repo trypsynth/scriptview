@@ -375,7 +375,12 @@ func (dc *decompState) paramLabel(event string, ref nodeID) string {
 // Wrapper (0x0e) record types.
 const (
 	wrapText      = 0xb1 // string literal: [text record]
+	wrapItems     = 0x00 // the items of a precompiled list
+	wrapList      = 0x04 // precompiled list: [count, items]
+	wrapObject    = 0x14 // precompiled object reference: [reference]
 	wrapSpecifier = 0x15 // object specifier: [container, key]
+	wrapEvery     = 0x16 // every element of a class: [container, class]
+	wrapNamed     = 0x18 // element by name or index: [container, class, name]
 	wrapAppTerm   = 0x7a // term from an application's dictionary: [term, application]
 	wrapOptional  = 0x7c // optional handler parameter: [_, _, parameter, _, default]
 )

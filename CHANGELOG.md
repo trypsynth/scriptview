@@ -15,6 +15,10 @@
 
 ### Fixed
 
+- The objects of recorded commands, which a recorded script stores as precompiled references, such as `select file "Read Me" of folder "Docs" of startup disk`, `empty trash`, and lists of them. Before, they printed as `<lit13>`.
+- A `return` without a value in a script from AppleScript 1.1. Before, it printed as `return <ref-24>`.
+- With `--macos`, the name of an application that macOS can't find has its accented letters decomposed, as `osadecompile` prints the names of files.
+
 Run-only scripts print correctly in more cases:
 
 - `return` of a Standard Additions command, such as `return offset of a in b`, in a script with `use` statements. Before, the value was lost and the script printed a bare `return`.
