@@ -1099,8 +1099,13 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 	if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
 		// Insertion location: `before x`, `after x`, `front of x`, `back of x`.
 		words := map[byte]string{nodeBefore: "before ", nodeAfter: "after "}
-		if p.flags&flagThe != 0 {
+		switch p.flags & (flagThe | flagAltSyntax | flagPossessive) {
+		case flagThe:
 			words = map[byte]string{nodeBefore: "front of ", nodeAfter: "back of "}
+		case flagThe | flagAltSyntax:
+			words = map[byte]string{nodeBefore: "in front of ", nodeAfter: "in back of "}
+		case flagThe | flagPossessive:
+			words = map[byte]string{nodeBefore: "in front of ", nodeAfter: "behind "}
 		}
 		prefix := ""
 		if c := child0(p); dc.osCode[c] != "" && dc.osCode[c] != "insl" {
@@ -1116,7 +1121,7 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 	if p, ok := dc.nodes[n.children[0]]; ok && p.typ == nodeLiteral && dc.osCode[child0(p)] != "" {
 		part = dc.nameAs(child0(p), kindProperty) // old compilers: a literal property code
 	}
-	if n.flags&flagThe != 0 {
+	if n.flags&(flagThe|flagOldOf) == flagThe {
 		return part + " in " + container
 	}
 	if dc.propertyRefs[id] && strings.HasPrefix(part, "«class ") && dc.isAppLiteral(n.children[1]) {

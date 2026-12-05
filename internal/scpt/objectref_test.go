@@ -73,3 +73,36 @@ func TestDecompose(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestPluralOf prints every with the singular where the terminology has no
+// plural: a class of AppleScript's own without one, and a property.
+func TestPluralOf(t *testing.T) {
+	dc := newBuilder().dc
+	dc.osCode[-1] = "csel"
+	dc.osCode[-2] = "cwor"
+	for code, name := range dc.dictSet()["AppleScript"].classes {
+		if name == "styled text" {
+			dc.osCode[-3] = code
+		}
+	}
+	for ref, want := range map[nodeID]string{-1: "every selection-object", -2: "words", -3: "styled text"} {
+		if got := dc.pluralOf(ref); got != want {
+			t.Errorf("%s: got %q, want %q", dc.osCode[ref], got, want)
+		}
+	}
+}
+
+// TestOldOf prints `of` for the 'n' nodes, flags 0x304, that old compilers
+// wrote with the bit that otherwise means `in`.
+func TestOldOf(t *testing.T) {
+	dc := newBuilder().dc
+	dc.refName[-1], dc.refName[-2] = "a", "b"
+	dc.nodes[1] = nodeRec{typ: nodeVar, children: []nodeID{-1}}
+	dc.nodes[2] = nodeRec{typ: nodeVar, children: []nodeID{-2}}
+	for flags, want := range map[uint16]string{0: "a of b", flagThe: "a in b", 0x304: "a of b"} {
+		dc.nodes[3] = nodeRec{typ: nodeOf, flags: flags, children: []nodeID{1, 2}}
+		if got := dc.expr(3); got != want {
+			t.Errorf("flags %#x: got %q, want %q", flags, got, want)
+		}
+	}
+}

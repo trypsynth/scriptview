@@ -312,6 +312,19 @@ func (dc *decompState) term(code string, kind termKind) string {
 	return "«class " + rawCode(code) + "»"
 }
 
+// isClassCode reports whether a dictionary in scope has a class with code.
+func (dc *decompState) isClassCode(code string) bool {
+	for _, d := range dc.inScope() {
+		if d == nil || d == builtinDict {
+			continue
+		}
+		if _, ok := d.classes[code]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // pluralOf returns the plural form of the class behind ref.
 func (dc *decompState) pluralOf(ref nodeID) string {
 	if code, ok := dc.osCode[ref]; ok {
@@ -322,8 +335,19 @@ func (dc *decompState) pluralOf(ref nodeID) string {
 			if p := d.plurals[code]; p != "" {
 				return p
 			}
-			if d.lookup(code, kindClass) != "" {
+			if _, ok := d.classes[code]; ok {
+				if name := d.classes[code]; d == dc.dictSet()["AppleScript"] && plural(name) != name {
+					// AppleScript's own terminology lists every plural
+					// it has: selection-object has none. Text classes,
+					// such as styled text, are their own plurals.
+					return "every " + name
+				}
 				break
+			}
+			if name, ok := d.props[code]; ok && d != builtinDict && !dc.isClassCode(code) {
+				// A property, such as the Finder's container window,
+				// has no plural form.
+				return "every " + name
 			}
 		}
 	}

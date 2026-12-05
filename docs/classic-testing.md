@@ -37,9 +37,9 @@ There are 51,161 distinct compiled AppleScripts from before Mac OS X: about 48,4
 
 Current macOS opens the scripts of AppleScript 1.1 and later, so `osadecompile` gives a reference for them, as for any other script: run `tools/corpus/compare.py` on the files with scriptview's `--macos` set to the Mac's version. Of the 48,624 scripts collected in December 2026, 17,051 are run-only, or otherwise give no output from `osadecompile`, which the comparison skips. Of the other 31,573, on macOS 27:
 
-- 25,801 match.
-- 5,103 differ only where scriptview reads more than `osadecompile` does. They have text in Japanese, Chinese, Korean, and other encodings, which `osadecompile` reads as Mac Roman. Or they use the terms of classic applications, such as the Finder's `system folder`, where `osadecompile` prints raw codes such as `«class macs»`.
-- 669 have other differences, to be fixed.
+- 25,941 match.
+- 5,112 differ only where scriptview reads more than `osadecompile` does. They have text in Japanese, Chinese, Korean, and other encodings, which `osadecompile` reads as Mac Roman. Or they use the terms of classic applications, such as the Finder's `system folder`, where `osadecompile` prints raw codes such as `«class macs»`.
+- 520 have other differences, to be fixed.
 
 On a sample of 100 of these scripts, Mac OS X 10.6, in a virtual machine, printed the same as macOS 27 for all but 2, one of them in the format of a date. It opened 14 of a sample of 59 AppleScript 1.0 scripts, which macOS 27 doesn't open at all; the others fail with "RefID doesn't match".
 

@@ -169,6 +169,9 @@ const (
 	commentHash       = 6     // # …
 	commentHeaderHash = 7     // # … on the header line
 	flagThe           = 0x100 // 'l': article "the"; 'n': "in" for "of"; '4': front/back
+	// flagOldOf is set with flagThe on 'n' nodes that some old compilers
+	// wrote, flags 0x304, which osadecompile prints with "of".
+	flagOldOf = 0x200
 	// Two-bit forms: '=' written as `is`, and 'I' written after its
 	// argument, as in `x exists`.
 	flagIsForm = flagAltSyntax | flagPossessive

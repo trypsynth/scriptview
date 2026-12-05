@@ -17,6 +17,9 @@
 
 - The objects of recorded commands, which a recorded script stores as precompiled references, such as `select file "Read Me" of folder "Docs" of startup disk`, `empty trash`, and lists of them. Before, they printed as `<lit13>`.
 - A `return` without a value in a script from AppleScript 1.1. Before, it printed as `return <ref-24>`.
+- `word in front of x`, `word in back of x`, and `word behind x`. Before, they printed as `word front of x` and `word back of x`.
+- `every` with a class that has no plural form, such as `every selection-object`, and with a property, such as the Finder's `every container window`. Before, they printed as `selection-objects` and `container windows`, which don't compile.
+- `x of y` in scripts from some old compilers, which mark it with flags that otherwise mean `x in y`.
 - With `--macos`, the name of an application that macOS can't find has its accented letters decomposed, as `osadecompile` prints the names of files.
 
 Run-only scripts print correctly in more cases:
