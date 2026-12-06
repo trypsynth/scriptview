@@ -426,3 +426,27 @@ end mouseUp
 		t.Errorf("text: %q", got)
 	}
 }
+
+// HyperCard 1.x's LIST block has its fields 4 bytes earlier than 2.x's, but
+// its PAGE blocks have the card entries at the same offset, 24, as in this
+// page of a HyperCard 1.x stack, whose entries are 64 bytes.
+func TestCardOrder1x(t *testing.T) {
+	list := make([]byte, 48)
+	copy(list[4:], "LIST")
+	be.PutUint32(list[12:], 1)  // pages
+	be.PutUint16(list[24:], 64) // entry size
+	list = be.AppendUint32(list, 60)
+	list = be.AppendUint16(list, 2)
+	page := make([]byte, 24+2*64)
+	copy(page[4:], "PAGE")
+	be.PutUint32(page[24:], 0x8add)
+	be.PutUint32(page[24+64:], 0x6b14)
+	ps := &parser{layout: layout1x}
+	blocks := map[string]map[int32]block{
+		"LIST": {50: {typ: "LIST", id: 50, data: list}},
+		"PAGE": {60: {typ: "PAGE", id: 60, data: page}},
+	}
+	if got := ps.cardOrder(blocks, 50); !slices.Equal(got, []int32{0x8add, 0x6b14}) {
+		t.Errorf("got %x, want [8add 6b14]", got)
+	}
+}

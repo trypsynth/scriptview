@@ -222,7 +222,7 @@ type layout struct {
 
 var (
 	layout2x   = layout{bo: binary.BigEndian, stackScript: 0x600, bkgdParts: 36, partName: 30, pageTable: 48, pageEntries: 24}
-	layout1x   = layout{bo: binary.BigEndian, shift: -4, stackScript: 0x600, bkgdParts: 32, partName: 30, pageTable: 48, pageEntries: 20, plainText: true}
+	layout1x   = layout{bo: binary.BigEndian, shift: -4, stackScript: 0x600, bkgdParts: 32, partName: 30, pageTable: 48, pageEntries: 24, plainText: true}
 	layoutIIGS = layout{bo: binary.LittleEndian, shift: -4, stackScript: 0x604, bkgdParts: 36, partName: 42, scriptAfter: 4, pageTable: 40, pageEntries: 24, plainText: true, palettes: true}
 )
 
