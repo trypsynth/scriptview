@@ -159,12 +159,41 @@ func isKanaByte(c byte) bool { return c >= 0xA6 && c <= 0xDD }
 // Shift JIS, the letters with their punctuation and sound marks, as in ﾃﾞ.
 func isHalfwidth(c byte) bool { return c >= 0xA1 && c <= 0xDF }
 
-// DecodeOrRoman decodes b, or decodes it as Mac Roman if it doesn't decode.
+// DecodeOrRoman decodes b, or decodes it as Mac Roman if it doesn't decode,
+// or if, in a double-byte encoding, it reads as Mac Roman text does: a file
+// in Japanese can still have a Western string, such as "© 2000", which
+// Shift JIS reads as "ｩ 2000".
 func (e *Encoding) DecodeOrRoman(b []byte) string {
-	if s, ok := e.Decode(b); ok {
+	if s, ok := e.Decode(b); ok && !(e.Multibyte() && looksRoman(s)) {
 		return s
 	}
 	return MacRoman(b)
+}
+
+// isHalfwidthKana reports whether r is any half-width katakana character:
+// a letter, a sound mark, or punctuation.
+func isHalfwidthKana(r rune) bool { return r >= 0xFF61 && r <= 0xFF9F }
+
+// looksRoman reports whether s, decoded in a double-byte encoding, is Mac
+// Roman text read wrong: it has no kana, kanji, hangul, or full-width
+// character, and has a half-width katakana letter on its own, which is what
+// Mac Roman's ©, ≠, curly quotes, and dashes become. Half-width punctuation,
+// such as ｢ and ･, doesn't count: Japanese uses it beside ASCII.
+func looksRoman(s string) bool {
+	rs := []rune(s)
+	lone := false
+	for i, r := range rs {
+		switch {
+		case r >= 0xFF66 && r <= 0xFF9D: // a half-width letter
+			if (i > 0 && isHalfwidthKana(rs[i-1])) || (i+1 < len(rs) && isHalfwidthKana(rs[i+1])) {
+				return false // a half-width word, or a letter with its sound mark, as in ｶﾞ
+			}
+			lone = true
+		case r >= 0x3000 && !isHalfwidthKana(r):
+			return false // real double-byte text
+		}
+	}
+	return lone
 }
 
 // All lists every encoding, by the short name that ByName takes.

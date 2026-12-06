@@ -52,6 +52,17 @@ func formatRealRounded(v float64) string {
 // it finds, and as the bare file name ("Foo.app") for ones it cannot find.
 // The best mode names every application.
 func (dc *decompState) displayAppName(file string) string {
+	if i := strings.LastIndex(file, "/"); i >= 0 && macOS != 0 && !strings.Contains(file, ":") && !dc.slashSeen[file] {
+		// A classic file name can have a slash, which macOS takes for the
+		// end of a folder's name: osadecompile prints MW C/C++ 68K as C++
+		// 68K the first time, and in full after that. (A file name can't
+		// have a colon, which a remote application's URL has.)
+		if dc.slashSeen == nil {
+			dc.slashSeen = map[string]bool{}
+		}
+		dc.slashSeen[file] = true
+		file = file[i+1:]
+	}
 	name := strings.TrimSuffix(file, ".app")
 	if renamed, ok := renamedApp(name); ok {
 		return renamed // macOS resolves the old name to the renamed app

@@ -175,6 +175,7 @@ func newBuilder() *builder {
 			osCode:     make(map[nodeID]string),
 			osEnum:     make(map[nodeID]string),
 			piped:      make(map[nodeID]bool),
+			identKey:   make(map[nodeID]string),
 			wrapType:   make(map[nodeID]byte),
 			canonical:  make(map[string]string),
 			objects:    make(map[nodeID]*object),
@@ -212,6 +213,19 @@ func (b *builder) ident(ref nodeID, names []string) {
 	// is already lowercase), so only mixed-case pipes are detectable.
 	if ref < 0 && len(names) == 2 && names[1] == "" && names[0] != strings.ToLower(names[0]) {
 		b.dc.piped[ref] = true
+	}
+	if ref < 0 && len(names) == 2 && names[1] != "" && names[0] != "" {
+		if _, seen := b.dc.identKey[ref]; !seen {
+			b.dc.identKey[ref] = names[0]
+		}
+		// Classic AppleScript folded accents into the key: élem's key is
+		// elem. Script Editor prints such a name as its key, in bars.
+		if strings.ToLower(names[1]) != names[0] {
+			b.dc.piped[ref] = true
+			if _, exists := b.dc.refName[ref]; !exists {
+				b.dc.refName[ref] = names[0]
+			}
+		}
 	}
 	if ref < 0 {
 		if best := bestName(names); best != "" {
@@ -656,7 +670,7 @@ func (dc *decompState) setAppCreator(name string, blob []byte) {
 		// it: a script saved as an applet has type APPL, but a script
 		// document with Script Editor's creator, type osas, isn't one.
 		fn := off + i + 4 + 4 + 50 - 4
-		if fn+80 <= len(blob) && blob[fn] > 0 && blob[fn] <= 63 {
+		if fn+80 <= len(blob) && blob[fn] > 0 && blob[fn] <= 63 && aliasVersion2(blob, off+i) {
 			typ, code := string(blob[fn+72:fn+76]), string(blob[fn+76:fn+80])
 			if appTypes[typ] && code != "\x00\x00\x00\x00" && code != "????" {
 				if dc.appCreator == nil {
@@ -672,12 +686,19 @@ func (dc *decompState) setAppCreator(name string, blob []byte) {
 
 // aliasAt reads the application name from the alias record whose type,
 // alis, is at offset i of blob.
+// aliasVersion2 reports whether the "alis" at i begins a version 2 alias
+// record, as every alias with a file name at the offsets read here is, and
+// not a word that has "alis" in it, as "localisation" does.
+func aliasVersion2(blob []byte, i int) bool {
+	return i+12 <= len(blob) && binary.BigEndian.Uint16(blob[i+10:]) == 2
+}
+
 func aliasAt(blob []byte, i int) (string, bool) {
 	// "alis" + length(4), then the alias record: userType(4) size(2) version(2)
 	// kind(2) volumeName(str27, 28 bytes) createDate(4) fsType(2) driveType(2)
 	// parentDirID(4) fileName(str63) — i.e. the filename Pascal string is at +50.
 	fn := i + 4 + 4 + 50 - 4
-	if fn >= len(blob) {
+	if fn >= len(blob) || !aliasVersion2(blob, i) {
 		return "", false
 	}
 	l := int(blob[fn])
@@ -717,7 +738,7 @@ func peekAppBlob(r *reader) (nodeID, string, bool) {
 	// kind(2) volumeName(str27, 28 bytes) createDate(4) fsType(2) driveType(2)
 	// parentDirID(4) fileName(str63) — i.e. the filename Pascal string is at +50.
 	fn := i + 4 + 4 + 50 - 4
-	if fn >= len(blob) {
+	if fn >= len(blob) || !aliasVersion2(blob, i) {
 		return 0, "", false
 	}
 	l := int(blob[fn])

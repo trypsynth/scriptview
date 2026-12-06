@@ -60,6 +60,7 @@ func newBCBuilder(src *decompState) *bcBuilder {
 		osCode:     map[nodeID]string{},
 		osEnum:     map[nodeID]string{},
 		piped:      map[nodeID]bool{},
+		identKey:   map[nodeID]string{},
 		canonical:  src.canonical,
 		// Run-only output must compile back to the same values.
 		fromBytecode: true,

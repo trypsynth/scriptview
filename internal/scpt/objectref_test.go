@@ -120,4 +120,60 @@ func TestAppByCreator(t *testing.T) {
 			t.Errorf("displayAppName(%q) = %q, want %q", name, got, want)
 		}
 	}
+	// macOS takes a slash for the end of a folder's name, the first time.
+	for _, want := range []string{"C++ 68K 1.2", "MW C/C++ 68K 1.2"} {
+		if got := dc.displayAppName("MW C/C++ 68K 1.2"); got != want {
+			t.Errorf("displayAppName(MW C/C++ 68K 1.2) = %q, want %q", got, want)
+		}
+	}
+}
+
+// A break after a record key's colon has no space before ¬, and after a
+// property's ` : ` it does, as osadecompile prints them.
+func TestWithBreak(t *testing.T) {
+	for in, want := range map[string]string{
+		"{name:":             "{name:¬",
+		"property equates :": "property equates : ¬",
+		"set x to":           "set x to ¬",
+		"{":                  "{¬",
+	} {
+		if got := withBreak(in); got != want {
+			t.Errorf("withBreak(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Old compilers set flags 0x300 on every range, and osadecompile prints them
+// with thru when they start with a number, and with from otherwise.
+func TestOldRange(t *testing.T) {
+	dc := newBuilder().dc
+	dc.refName[-1], dc.refName[-2] = "i", "n"
+	dc.intByRef[-3] = 1
+	dc.osCode[-4] = "cha "
+	dc.nodes[1] = nodeRec{typ: nodeVar, children: []nodeID{-1}}
+	dc.nodes[2] = nodeRec{typ: nodeVar, children: []nodeID{-2}}
+	dc.nodes[3] = nodeRec{typ: nodeLiteral, children: []nodeID{-3}}
+	for _, tc := range []struct {
+		from nodeID
+		want string
+	}{{1, "characters from i to n"}, {3, "characters 1 thru n"}} {
+		got := dc.rangeExpr(nodeRec{typ: nodeRange, flags: flagThe | flagOldOf, children: []nodeID{-4, tc.from, 2}})
+		if got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
+
+// AppleScript 1.x's `command returning x` is a set with the alternate
+// syntax flag, which osadecompile prints as written.
+func TestReturning(t *testing.T) {
+	dc := newBuilder().dc
+	dc.refName[-1], dc.refName[-2] = "a", "b"
+	dc.nodes[1] = nodeRec{typ: nodeVar, children: []nodeID{-1}}
+	dc.nodes[2] = nodeRec{typ: nodeVar, children: []nodeID{-2}}
+	for flags, want := range map[uint16]string{0: "set b to a", flagAltSyntax: "a returning b"} {
+		if got := dc.setStmt(nodeRec{typ: nodeSet, flags: flags, children: []nodeID{1, 2}}, 0); len(got) != 1 || got[0] != want {
+			t.Errorf("flags %d: got %q, want %q", flags, got, want)
+		}
+	}
 }

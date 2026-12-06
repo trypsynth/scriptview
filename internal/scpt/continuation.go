@@ -13,10 +13,11 @@ func (dc *decompState) contMark() string {
 }
 
 // withBreak appends the ¬ continuation character, separated by a space
-// except after a colon or opening bracket (`key:¬`, `{¬`) or on an empty line.
+// except after a record key's colon or an opening bracket (`key:¬`, `{¬`) or
+// on an empty line. A property's ` : ` keeps its space: `property x : ¬`.
 func withBreak(s string) string {
 	s = strings.TrimRight(s, " ")
-	if t := strings.TrimLeft(s, "\t"); t == "" || strings.ContainsAny(t[len(t)-1:], ":{[(") {
+	if t := strings.TrimLeft(s, "\t"); t == "" || strings.ContainsAny(t[len(t)-1:], ":{[(") && !strings.HasSuffix(t, " :") {
 		return s + "¬"
 	}
 	return s + " ¬"

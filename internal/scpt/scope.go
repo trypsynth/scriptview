@@ -31,6 +31,9 @@ func (dc *decompState) nameAs(ref nodeID, kind termKind) string {
 			return name
 		}
 		if dc.piped[ref] || dc.isTermWord(name) {
+			if key := dc.identKey[ref]; key != "" {
+				return pipe(key)
+			}
 			return pipe(name)
 		}
 		return quoteIdent(name)

@@ -46,6 +46,12 @@ type decompState struct {
 	osCode map[nodeID]string
 	// piped marks identifiers written as |name| in the source.
 	piped map[nodeID]bool
+	// identKey holds an identifier's stored lowercase key, where it has one
+	// beside its spelling. Script Editor prints the key when the name needs
+	// |bars|: |password| for Password, a word that became a term.
+	identKey map[nodeID]string
+	// slashSeen holds the application names with a slash already printed.
+	slashSeen map[string]bool
 	// verbatim holds names that print as stored: a handler parameter
 	// pattern that the compiler kept as text, {hours:h, minutes:m}.
 	verbatim map[nodeID]bool
@@ -117,7 +123,24 @@ func Decompile(f *File) string {
 		}
 		return "-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.\n\n" + src
 	}
+	if f.blankTree() {
+		if src, err := DecompileBytecode(f); err == nil {
+			return "-- Decompiled from bytecode: the syntax tree is damaged, so comments and original formatting are lost.\n\n" + src
+		}
+	}
 	return decompileWith(f.dc)
+}
+
+// blankTree reports whether the syntax tree's nodes have lost their types,
+// as in a damaged script whose tree is all zero type bytes, so that only its
+// bytecode can be read.
+func (f *File) blankTree() bool {
+	root, ok := f.dc.wraps[0]
+	if !ok || len(root) < 2 || root[1] <= 0 {
+		return false
+	}
+	n, ok := f.dc.nodes[root[1]]
+	return ok && n.typ == 0
 }
 
 // decompileWith generates AppleScript source from the full parse tree.

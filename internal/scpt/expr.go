@@ -1238,8 +1238,11 @@ func (dc *decompState) rangeExpr(n nodeRec) string {
 	if strings.HasPrefix(cls, "every «") {
 		cls = strings.TrimPrefix(cls, "every ") // raw codes: «class x» 1 thru 2
 	}
-	if n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
+	oldFrom := n.flags&(flagThe|flagOldOf) == flagThe|flagOldOf && !dc.isIntLiteral(n.children[1])
+	if oldFrom || n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
 		// `characters from x to y`; with two numbers it prints as thru.
+		// Old compilers set both flags on every range, and osadecompile
+		// prints those with from unless they start with a number.
 		return cls + " from " + dc.sub(n.children[1], precAtom) + " to " + dc.sub(n.children[2], precAtom)
 	}
 	thru := " thru "

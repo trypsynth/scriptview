@@ -417,6 +417,10 @@ func (dc *decompState) setStmt(n nodeRec, depth int) []string {
 	if dc.fromBytecode && dc.joinsTo(value) {
 		value = "(" + value + ")" // set x to (header of y), where to header is a term
 	}
+	if n.flags&flagAltSyntax != 0 && !dc.fromBytecode {
+		// AppleScript 1.x's `make new x returning y`: set y to make new x.
+		return indentedLine(depth, value+" returning "+dc.expr(n.children[1]))
+	}
 	return indentedLine(depth, "set "+dc.expr(n.children[1])+" to "+value)
 }
 

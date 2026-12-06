@@ -204,7 +204,8 @@ func verdicts(e *Encoding, rs []rune) []int8 {
 			continue
 		}
 		// The run of characters above 0x7F around r, unless it repeats one
-		// character, as in "•••", or is punctuation, as in "”…".
+		// character, as in "•••", or is punctuation, as in "”…", with or
+		// without no-break spaces, as in a rule of "• • •".
 		start, end := i, i+1
 		for high(start - 1) {
 			start--
@@ -214,7 +215,7 @@ func verdicts(e *Encoding, rs []rune) []int8 {
 		}
 		odd, same := false, true
 		for _, c := range rs[start:end] {
-			odd = odd || c != r && !strings.ContainsRune(typographic, c)
+			odd = odd || c != r && c != '\u00a0' && !strings.ContainsRune(typographic, c)
 			same = same && c == r
 		}
 		// Mac Roman's ﬁ and ﬂ ligatures are Turkish's ş and Ş, and rare
