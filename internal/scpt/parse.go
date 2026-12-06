@@ -639,6 +639,10 @@ func aliasAppName(blob []byte) (string, bool) {
 	}
 }
 
+// appTypes are the file types of classic applications: 68K and PowerPC
+// applications, desk accessories, and background-only applications.
+var appTypes = map[string]bool{"APPL": true, "APPC": true, "APPD": true, "appe": true, "appc": true, "dfil": true}
+
 // setAppCreator records the creator code of the application name, from
 // the first alias in blob that has one.
 func (dc *decompState) setAppCreator(name string, blob []byte) {
@@ -648,11 +652,13 @@ func (dc *decompState) setAppCreator(name string, blob []byte) {
 			return
 		}
 		// The file type and creator follow the 64-byte file name, the
-		// file's number, and its date.
+		// file's number, and its date. Only an application's creator finds
+		// it: a script saved as an applet has type APPL, but a script
+		// document with Script Editor's creator, type osas, isn't one.
 		fn := off + i + 4 + 4 + 50 - 4
 		if fn+80 <= len(blob) && blob[fn] > 0 && blob[fn] <= 63 {
-			code := string(blob[fn+76 : fn+80])
-			if code != "\x00\x00\x00\x00" && code != "????" {
+			typ, code := string(blob[fn+72:fn+76]), string(blob[fn+76:fn+80])
+			if appTypes[typ] && code != "\x00\x00\x00\x00" && code != "????" {
 				if dc.appCreator == nil {
 					dc.appCreator = map[string]string{}
 				}
