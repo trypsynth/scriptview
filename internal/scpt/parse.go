@@ -671,8 +671,8 @@ func (dc *decompState) setAppCreator(name string, blob []byte) {
 		// document with Script Editor's creator, type osas, isn't one.
 		fn := off + i + 4 + 4 + 50 - 4
 		if fn+80 <= len(blob) && blob[fn] > 0 && blob[fn] <= 63 && aliasVersion2(blob, off+i) {
-			typ, code := string(blob[fn+72:fn+76]), string(blob[fn+76:fn+80])
-			if appTypes[typ] && code != "\x00\x00\x00\x00" && code != "????" {
+			code := string(blob[fn+76 : fn+80])
+			if appTypes[string(blob[fn+72:fn+76])] && code != "\x00\x00\x00\x00" && code != "????" {
 				if dc.appCreator == nil {
 					dc.appCreator = map[string]string{}
 				}
