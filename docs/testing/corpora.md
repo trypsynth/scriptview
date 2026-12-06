@@ -14,10 +14,13 @@ Every collector picks up where it stopped when run again, and names each file by
 | `shortcuts` | shortcuts from GitHub | `collect_shortcuts.py` |
 | `classic/stacks` | HyperCard stacks from discmaster | `collect_discmaster.py` |
 | `classic/stacks-hco` | HyperCard stacks from HyperCard Online | `collect_archive_images.py` |
+| `classic/stacks-jp`, `classic/stacks-eu`, `classic/stacks-iigs` | Japanese stacks, stacks from European discs, and HyperCard IIGS stacks, from archive.org and an Apple II mirror | `collect_archive_images.py` |
 | `classic/supercard` | SuperCard projects and standalones | `collect_discmaster.py`, `collect_supercard_apps.py` |
 | `classic/scripts` | compiled AppleScripts from before Mac OS X | `collect_discmaster.py` |
+| `classic/scripts-loc` | compiled AppleScripts from localized Mac OS discs | `collect_archive_images.py` |
+| `classic/lists` | the lists of archive.org items for `collect_archive_images.py`, and `run.sh`, which collects them | by hand |
 
-Each classic folder has the files in `files`, and `index.jsonl`, which gives where each file came from: the disc or item, and the file's path on it.
+Each classic folder has the files in `files`, and `index.jsonl`, which gives where each file came from: the disc or item, and the file's path on it. The folders that `collect_archive_images.py` fills also have `items.txt` and `images.txt`, the items and disk images it has finished, so that a run that stops picks up where it was.
 
 ## AppleScript
 
@@ -54,6 +57,17 @@ Apart from the Toolkit, these discs hold 117 different AppleScript 1.0 scripts, 
 python3 tools/corpus/collect_discmaster.py appleScriptCompiled ~/scriptview-corpus/classic/scripts
 ```
 
+### Localized scripts
+
+4,141 compiled AppleScripts from 104 localized Mac OS install and restore discs on archive.org, from System 7.5 to Mac OS 9.2.2, in 18 languages: Japanese, Chinese, Korean, Arabic, Hebrew, Russian, Greek, and European languages. 1,849 of them aren't among the classic scripts from discmaster. They test the encodings that `osadecompile` reads as Mac Roman, and the localized names of folders and applications.
+
+```
+go build -o /tmp/hfsextract ./tools/corpus/hfsextract
+python3 tools/corpus/collect_archive_images.py /tmp/hfsextract @$HOME/scriptview-corpus/classic/lists/localized.txt ~/scriptview-corpus/classic/scripts-loc -scpt
+```
+
+The Japanese, European, and IIGS stacks are collected the same way, from `japanese.txt`, `european.txt`, and `iigs.txt`, with `-types STAK -stacks`. `lists/run.sh` runs all four, one after another.
+
 ## Automator and Shortcuts
 
 - 3,660 workflows from 1,759 public repositories on GitHub, collected by `collect_workflows.py`.
@@ -61,10 +75,13 @@ python3 tools/corpus/collect_discmaster.py appleScriptCompiled ~/scriptview-corp
 
 ## HyperCard
 
-37,222 distinct stacks:
+38,140 distinct stacks:
 
 - 34,565 from discmaster: every distinct stack in its `hypercard` format.
 - 5,023 from HyperCard Online, the `hypercardstacks` collection on archive.org, whose items each hold a disk image with a stack. 2,657 of them aren't on discmaster.
+- 717 from 25 Japanese discs and floppies on archive.org, such as JHUG 94 Vol. 3 and *Hyper Best*. 654 of them aren't in the sets above.
+- 481 from 12 European magazine discs on archive.org, such as the French Maxi Mac. 22 of them aren't in the sets above.
+- 300 HyperCard IIGS stacks from the Asimov archive's IIGS disks, the European IIGS collection on archive.org, `softwarelibrary_apple_iigs_euro`, and the IIGS System Software beta CD. 242 of them aren't in the sets above.
 
 ```
 python3 tools/corpus/collect_discmaster.py hypercard ~/scriptview-corpus/classic/stacks
@@ -72,9 +89,9 @@ go build -o /tmp/hfsextract ./tools/corpus/hfsextract
 python3 tools/corpus/collect_archive_images.py /tmp/hfsextract collection:hypercardstacks ~/scriptview-corpus/classic/stacks-hco -types STAK -stacks
 ```
 
-`hfsextract` copies the stacks out of each disk image, by their type and by their header, which finds the stacks saved as applications too, then the collector deletes the image.
+`hfsextract` copies the stacks out of each disk image, by their type and by their header, which finds the stacks saved as applications too, then the collector deletes the image. The collector also reads raw CD images, with 2,352-byte sectors, archives that `unar` unpacks, such as StuffIt and Compact Pro, and Apple II ProDOS disks, which it reads itself, for the IIGS stacks.
 
-By format, 27,516 are from HyperCard 2.x, 9,322 from HyperCard 1.x, 307 from HyperCard IIGS, and 77 from other programs, such as Plus.
+By format, 28,185 are from HyperCard 2.x, 9,329 from HyperCard 1.x, 549 from HyperCard IIGS, and 77 from other programs, such as Plus.
 
 ## SuperCard
 
@@ -89,21 +106,12 @@ python3 tools/corpus/collect_supercard_apps.py ~/scriptview-corpus/classic/super
 
 discmaster's search by detection finds text, so the first commands keep only the files of SuperCard's file types. The standalones are applications with any creator, so the second command reads the first 160 bytes of every application on the discs that have projects, and takes the ones whose data fork starts with a project's header. The folder also has 587 files that aren't projects: resource forks that discmaster lists on their own, 41 files from Mac3D, which uses the `MDOC` type, and other programs' data files. scriptview must turn them all away.
 
-## Collecting the rest
-
-The sets in [Missing](#missing) are being collected again from the sources below, with `collect_archive_images.py` and lists of items in `classic/lists` in the corpus folder. The collector reads raw CD images, with 2,352-byte sectors, zip files of disk images, and Apple II ProDOS disks, which it reads itself, for HyperCard IIGS stacks.
-
-- Japanese stacks: JHUG 94 Vol. 3, *Hyper Best*, and other Japanese discs and floppies on archive.org. JHUG CD-ROM '96 isn't on archive.org or discmaster.
-- European stacks: magazine discs that discmaster doesn't have, such as the 29 discs of the French Maxi Mac, and Italian, Polish, and Spanish discs.
-- HyperCard IIGS stacks: every IIGS disk in the Asimov archive, through its mirror at mirrors.apple2.org.za, the 1,812 disks of the European IIGS collection on archive.org, `softwarelibrary_apple_iigs_euro`, and the IIGS System Software beta CD.
-- Classic scripts: about 180 localized Mac OS install and restore CDs on archive.org, in 18 languages.
-
 ## Missing
 
-The corpora were first collected on another disk, which is gone. These parts of them haven't been collected again:
+The corpora were first collected on another disk, which is gone. They were collected again in December 2026, and these parts of the first ones are still missing:
 
-- About 1,200 Japanese stacks, from discs such as JHUG 94 Vol. 3 and JHUG CD-ROM '96.
-- 54 stacks from European magazine discs.
-- About 420 more HyperCard IIGS stacks, from the Asimov archive's FTP mirror, a European IIGS collection, and the Apple IIGS System Software beta CD. The first set had 724.
-- About 3,900 classic scripts from 63 localized disc images on archive.org.
+- About 550 Japanese stacks. JHUG CD-ROM '96 isn't on archive.org or discmaster, and some Japanese stacks on archive.org are in split self-extracting archives, or on PC-98 floppies, which the collector doesn't read.
+- About 30 stacks from European magazine discs.
+- About 180 HyperCard IIGS stacks. The first set had 724, and this one has 549.
+- About 2,000 classic scripts from localized discs. The first set had 3,900 from 63 disc images, and this one has 1,849 from 104 discs, without the scripts already in the classic set.
 - 131 SuperCard projects from the Wayback Machine.

@@ -9,7 +9,7 @@ No tool that runs on a current Mac prints a HyperCard stack or a SuperCard proje
 
 There are also tests with synthetic files, and fuzzing. Classic compiled scripts are the exception: `osadecompile` reads most of them. See [Testing AppleScript](applescript.md#classic-scripts).
 
-The numbers on this page are from the corpora as collected in December 2026, unless they say otherwise. Some checks were last run on the first corpora, which had 38,879 stacks, 876 projects, and 51,161 classic scripts, among them the sets that [haven't been collected again](corpora.md#missing).
+The numbers on this page are from the corpora as collected in December 2026, unless they say otherwise. Some checks were last run on the first corpora, which had 38,879 stacks, 876 projects, and 51,161 classic scripts, among them the sets that are still [missing](corpora.md#missing).
 
 ## Every file reads
 
@@ -26,7 +26,8 @@ With the current build:
 - The 34,565 stacks from discmaster print their scripts in 62 seconds, and their field text in 78. One fails: a 514-byte piece of a stack.
 - The 5,023 stacks from HyperCard Online print their scripts in 8 seconds, and their field text in 9.
 - The 2,078 SuperCard files print their scripts in 6 seconds, and their field text in 6. scriptview turns away the folder's other 587 files, which aren't projects.
-- The 48,624 classic scripts print in 3 minutes 43 seconds.
+- The 48,624 classic scripts print in 3 minutes 43 seconds, and the 4,141 localized scripts in 16 seconds.
+- The 1,498 Japanese, European, and IIGS stacks all read.
 
 The sweep over the classic scripts once found 4 run-only scripts, of 570 to 700 KB, that took 20 seconds or ran for hours. The syntax tree that scriptview rebuilds from a run-only script's bytecode had 16-bit node IDs, like the trees in files, and these scripts need more than 32,767. Their IDs wrapped around, and the tree tangled. With 32-bit IDs, each prints in a tenth of a second.
 
@@ -35,24 +36,26 @@ The sweep over the classic scripts once found 4 run-only scripts, of 570 to 700 
 `tools/corpus/checkclassic` checks what a stack repeats:
 
 ```
-go run ./tools/corpus/checkclassic stacks ~/scriptview-corpus/classic/stacks/files ~/scriptview-corpus/classic/stacks-hco/files
+go run ./tools/corpus/checkclassic -v stacks ~/scriptview-corpus/classic/stacks*/files
 ```
 
-Of the 37,222 stacks:
+Of the 38,140 stacks:
 
 | Format | Stacks | Without private access | Card count matches the header |
 | --- | --- | --- | --- |
-| HyperCard 2.x | 27,516 | 27,495 | 27,435 |
-| HyperCard 1.x | 9,322 | 9,319 | 9,275 |
-| HyperCard IIGS | 307 | 307 | 306 |
+| HyperCard 2.x | 28,185 | 28,164 | 28,103 |
+| HyperCard 1.x | 9,329 | 9,326 | 9,290 |
+| HyperCard IIGS | 549 | 547 | 546 |
 | Other programs | 77 | 77 | 73 |
 
-In 107 of the 108 stacks whose card counts don't match, scriptview finds fewer cards than the header says, and in 20 of these, none. On the first corpus, the 56 HyperCard 2.x stacks that didn't match were all looked into: in 9, the file is whole and holds fewer cards than its header says, and the other 47 are damaged or truncated, and have lost cards. Before scriptview read on past damage, 79 didn't match. The new ones haven't been looked into yet.
+In all 101 stacks whose card counts don't match, scriptview finds fewer cards than the header says, and in 21 of these, none. A Python script that walks each file's blocks, separately from scriptview, finds that 18 are truncated, and 74 have damaged blocks. The other 9 are whole, and have fewer cards than their headers say, or card lists with entries of 0 in place of cards, as in a stack whose list has 5 such entries and is 5 cards short.
+
+The same check found a bug: scriptview read the card list of HyperCard 1.x stacks at the wrong offset. It found none of their cards in it, and took the cards in the order of the file, which hid the bug, except in 9 stacks, where the wrong reading found one card by chance, and scriptview printed only that one, of up to 6,462.
 
 Other checks on stacks:
 
 - 24 stacks have private access, which scrambles part of the header. 23 of them have scripts, and scriptview prints them.
-- Stacks hold 1,414 scripts in AppleScript. All of them decompile, with no placeholders left.
+- Stacks hold 1,432 scripts in AppleScript. All of them decompile, with no placeholders left.
 - 12 stacks came with listings of their scripts that tools such as Script Stripper wrote out, with HyperCard's indentation. scriptview's indentation matches 7,444 of the 7,453 lines. One more stack came with a listing, but its listing isn't indented, so it isn't used.
 - The source code of stackimport, an open-source converter of HyperCard 2.x stacks, agrees with scriptview on every structure that both read.
 
@@ -100,6 +103,9 @@ Before a change is committed, scriptview runs on the corpora with the change and
 - Checking disk signatures more closely: 9 classic scripts that have `H+` or `BD` at offset 1024 by chance, which scriptview had taken for disk images since it started reading disk images, print the same as in 0.4.0 again.
 - Widening the IDs of rebuilt syntax trees: 133 run-only classic scripts changed, all of them large enough to have run out of 16-bit IDs. Their old output had 282 damage markers, and the new output has none. No GitHub script changed, in either `decompile` or `bytecode`.
 - Reading past damaged blocks: 61 stacks changed, all of them damaged. Their output has every script line it had before, and more, and their field text only gained text and better labels.
+- Reading HyperCard 1.x card lists at the right offset: 1,312 stacks changed only in the order of their cards.
+- Reading Western symbols, such as `©` and `≠`, in text that reads as Japanese: scripts and stacks gained `©`, `≠`, `∆`, and curly quotes in place of half-width katakana. A first version of the rule took Japanese with kanji inside a Latin word, such as `--n　日付fld`, for Mac Roman. A script that pairs each removed line with its replacement found the cases, and the final rule loses no Japanese in any stack.
+- Fixing the classic scripts' differences from `osadecompile`: of the 415 scripts that changed, 333 came closer to `osadecompile`'s output, 202 of them to an exact match, and none moved further from it.
 
 ## Fuzzing
 
@@ -122,4 +128,3 @@ Without `-fuzzminimizetime`, the fuzzer can spend minutes making each new input 
 
 - Real compressed `.dmg` images haven't been tested.
 - 28 projects in the first corpus were saved by several versions of SuperCard. Comparing each version's output would check the rules for each format, but it hasn't been done.
-- The 108 stacks whose card counts don't match haven't all been looked into.
