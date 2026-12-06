@@ -121,6 +121,7 @@ func (dc *decompState) decodeValue(ref nodeID, depth int) fasValue {
 		return o.data
 	case objDataBlock, objLongDataBlock:
 		if name, ok := aliasAppName(o.data); ok {
+			dc.setAppCreator(name, o.data)
 			return fasApp(name)
 		}
 		if name, ok := dc.appByID[ref]; ok {
@@ -531,7 +532,7 @@ func (dc *decompState) fasString(v fasValue) string {
 	case float64:
 		return formatReal(x)
 	case fasApp:
-		return "application " + quoteAS(displayAppName(string(x)))
+		return "application " + quoteAS(dc.displayAppName(string(x)))
 	case fasDesc:
 		return descLiteral(descRec(x))
 	}

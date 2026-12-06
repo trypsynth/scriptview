@@ -160,23 +160,24 @@ func newBuilder() *builder {
 	return &builder{
 		f: &File{},
 		dc: &decompState{
-			nodes:     make(map[nodeID]nodeRec),
-			refName:   make(map[nodeID]string),
-			intByRef:  make(map[nodeID]int),
-			textByID:  make(map[nodeID]string),
-			paramMap:  make(map[nodeID][]nodeID),
-			wraps:     make(map[nodeID][]nodeID),
-			appByID:   make(map[nodeID]string),
-			evCode:    make(map[nodeID]string),
-			realByID:  make(map[nodeID]float64),
-			descByID:  make(map[nodeID]descRec),
-			comments:  make(map[nodeID]string),
-			osCode:    make(map[nodeID]string),
-			osEnum:    make(map[nodeID]string),
-			piped:     make(map[nodeID]bool),
-			wrapType:  make(map[nodeID]byte),
-			canonical: make(map[string]string),
-			objects:   make(map[nodeID]*object),
+			nodes:      make(map[nodeID]nodeRec),
+			refName:    make(map[nodeID]string),
+			intByRef:   make(map[nodeID]int),
+			textByID:   make(map[nodeID]string),
+			paramMap:   make(map[nodeID][]nodeID),
+			wraps:      make(map[nodeID][]nodeID),
+			appByID:    make(map[nodeID]string),
+			appCreator: make(map[string]string),
+			evCode:     make(map[nodeID]string),
+			realByID:   make(map[nodeID]float64),
+			descByID:   make(map[nodeID]descRec),
+			comments:   make(map[nodeID]string),
+			osCode:     make(map[nodeID]string),
+			osEnum:     make(map[nodeID]string),
+			piped:      make(map[nodeID]bool),
+			wrapType:   make(map[nodeID]byte),
+			canonical:  make(map[string]string),
+			objects:    make(map[nodeID]*object),
 		},
 	}
 }
@@ -269,6 +270,7 @@ func (b *builder) blob(id nodeID, kind byte, data []byte) {
 	}
 	if name, ok := aliasAppName(data); ok {
 		b.dc.appByID[id] = name
+		b.dc.setAppCreator(name, data)
 	}
 }
 
@@ -381,6 +383,9 @@ func scanRecords(body []byte, b *builder) {
 		case objDataBlock:
 			if id, name, ok := peekAppBlob(r); ok {
 				b.dc.appByID[id] = name
+				if n := int(binary.BigEndian.Uint16(r.data[r.pos+2:])); r.pos+4+n <= len(r.data) {
+					b.dc.setAppCreator(name, r.data[r.pos+4:r.pos+4+n])
+				}
 			} else if id, d, ok := readDescBlob(r); ok {
 				b.dc.descByID[id] = d
 			}
@@ -629,6 +634,31 @@ func aliasAppName(blob []byte) (string, bool) {
 		}
 		if name, ok := aliasAt(blob, off+i); ok {
 			return name, true
+		}
+		off += i + 4
+	}
+}
+
+// setAppCreator records the creator code of the application name, from
+// the first alias in blob that has one.
+func (dc *decompState) setAppCreator(name string, blob []byte) {
+	for off := 0; ; {
+		i := bytes.Index(blob[off:], []byte("alis"))
+		if i < 0 {
+			return
+		}
+		// The file type and creator follow the 64-byte file name, the
+		// file's number, and its date.
+		fn := off + i + 4 + 4 + 50 - 4
+		if fn+80 <= len(blob) && blob[fn] > 0 && blob[fn] <= 63 {
+			code := string(blob[fn+76 : fn+80])
+			if code != "\x00\x00\x00\x00" && code != "????" {
+				if dc.appCreator == nil {
+					dc.appCreator = map[string]string{}
+				}
+				dc.appCreator[name] = code
+			}
+			return
 		}
 		off += i + 4
 	}

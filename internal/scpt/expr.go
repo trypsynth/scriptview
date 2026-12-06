@@ -46,7 +46,7 @@ func (dc *decompState) litRef(ch nodeID) string {
 		return formatRealRounded(v)
 	}
 	if app, ok := dc.appByID[ch]; ok {
-		return "application " + quoteAS(displayAppName(app))
+		return "application " + quoteAS(dc.displayAppName(app))
 	}
 	if txt, ok := dc.comments[ch]; ok {
 		return quoteAS(txt) // pre-Unicode string literal (0x0c, Mac Roman)

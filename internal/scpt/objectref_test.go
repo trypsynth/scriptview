@@ -106,3 +106,18 @@ func TestOldOf(t *testing.T) {
 		}
 	}
 }
+
+// An application that macOS doesn't have by name is found by the creator
+// code in its alias, as a localized Script Editor or SimpleText is.
+func TestAppByCreator(t *testing.T) {
+	dc := &decompState{appCreator: map[string]string{"Editor de scripts": "ToyS", "Unknown App": "zzzz"}}
+	for name, want := range map[string]string{
+		"Editor de scripts": "Script Editor",
+		"Unknown App":       "Unknown App",
+		"Finder":            "Finder",
+	} {
+		if got := dc.displayAppName(name); got != want {
+			t.Errorf("displayAppName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

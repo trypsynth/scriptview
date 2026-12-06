@@ -20,6 +20,7 @@
 - `word in front of x`, `word in back of x`, and `word behind x`. Before, they printed as `word front of x` and `word back of x`.
 - `every` with a class that has no plural form, such as `every selection-object`, and with a property, such as the Finder's `every container window`. Before, they printed as `selection-objects` and `container windows`, which don't compile.
 - `x of y` in scripts from some old compilers, which mark it with flags that otherwise mean `x in y`.
+- Spanish text in classic scripts and stacks, which read as Central European when it had `¿` or `¡`: `¿Desea…` printed as `ņDesea…`.
 - With `--macos`, the name of an application that macOS can't find has its accented letters decomposed, as `osadecompile` prints the names of files.
 
 Run-only scripts print correctly in more cases:

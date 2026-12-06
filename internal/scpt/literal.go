@@ -51,13 +51,21 @@ func formatRealRounded(v float64) string {
 // Editor does on the version of macOS imitated: by name for applications that
 // it finds, and as the bare file name ("Foo.app") for ones it cannot find.
 // The best mode names every application.
-func displayAppName(file string) string {
+func (dc *decompState) displayAppName(file string) string {
 	name := strings.TrimSuffix(file, ".app")
 	if renamed, ok := renamedApp(name); ok {
 		return renamed // macOS resolves the old name to the renamed app
 	}
 	if appPresent(name) {
 		return name
+	}
+	// An application it can't find by name, such as one with a localized
+	// name, "Editor de scripts", or an old one, SimpleText: macOS finds the
+	// application with the creator code in the alias, if it has one.
+	if code := dc.appCreator[file]; code != "" {
+		if app := bundleScope(code); app != "" && appPresent(app) {
+			return app
+		}
 	}
 	// An application it can't find, by the name of its file, which macOS
 	// prints decomposed, as file names are.

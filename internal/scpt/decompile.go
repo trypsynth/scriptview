@@ -31,6 +31,10 @@ type decompState struct {
 	// Editor spells interleaved handler name segments that way.
 	canonical map[string]string
 	appByID   map[nodeID]string
+	// appCreator maps an application's name, as an alias gives it, to the
+	// creator code in the alias, by which macOS finds the application when
+	// no application has that name. See setAppCreator.
+	appCreator map[string]string
 	// evCode holds the suite+event code of each command ref; refs without a
 	// user-defined name are builtin commands, printed as `cmd arg`.
 	evCode   map[nodeID]string
