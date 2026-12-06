@@ -187,8 +187,9 @@ func scoreSingle(texts [][]byte, hinted bool) int {
 }
 
 // typographic are the characters above 0x7F that sit inside or beside
-// words in Western text.
-const typographic = "’‘“”–—·…•™®©°«»¬±¥£¢§¶"
+// words in Western text, among them Spanish's ¿ and ¡, which start
+// questions and exclamations.
+const typographic = "’‘“”–—·…•™®©°«»¬±¥£¢§¶¿¡"
 
 // verdicts judges each character above 0x7F in text decoded as e: 1 if
 // it fits the encoding, -1 if it doesn't, and 0 if it shows nothing.

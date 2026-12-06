@@ -87,6 +87,8 @@ func TestDetect(t *testing.T) {
 		{b("\xf7\xe5\xec\xa0\xe4\xee\xf2\xf8\xeb\xfa", "\xe0\xe9\xf9\xe5\xf8"), nil, Hebrew},                         // קול המערכת, אישור
 		{b("\x84\xe8\xf1\xef\xeb\xe5\xe9", "\x87\xe2\xf3\xea \xe8 \x8c\xee\xed\xe8\xf2\xee\xf0\xfb"), nil, Cyrillic}, // Дисплей, Звук и Мониторы
 		{b("Re\x8e \xa5\xa5\xa5 p\xb9 \xb0\xb0\xb0\xb0", "na\x95ve \xd2quoted\xd3 \xa9 1999 \x80ber"), nil, Roman},
+		// Spanish's ¿ and ¡ are Central European's ņ and Ņ, letters.
+		{b("\xc0Desea usar una combinaci\x97n de teclas?", "\xc0Qu\x8e tecla desea utilizar?", "\xc0Desea cambiar la combinaci\x97n?", "\xc1Hola!"), nil, Roman},
 	} {
 		if got := Detect(c.texts, c.hints); got != c.want {
 			t.Errorf("Detect(%q, %v) = %s, want %s", c.texts, c.hints, got.Name, c.want.Name)
