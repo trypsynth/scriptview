@@ -32,6 +32,7 @@
 - AppleScript 1.x's `returning`, as in `make new document returning theDoc`, which printed as `set theDoc to make new document`.
 - A script whose syntax tree is damaged, with no node types, prints from its bytecode. Before, it printed as `<1>`.
 - An application named in a specifier whose bytes held "alis" in a word before the alias, such as "localisation". Before, its name printed as garbage.
+- With `--macos`, a code that only a constant names, such as the Finder's `«class ctrl»`, which classic Finders called `control panels folder`, prints raw, as `osadecompile` prints it. 2,355 more classic scripts print exactly as `osadecompile` prints them.
 - With `--macos`, an application whose classic name has a slash, such as `MW C/C++ 68K`, prints as `osadecompile` prints it: the first time as the part after the slash, `C++ 68K`, and in full after that.
 
 Run-only scripts print correctly in more cases:

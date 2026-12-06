@@ -100,6 +100,12 @@ func kindOrder(kind termKind) []func(*dict) map[string]string {
 	case kindProperty:
 		return []func(*dict) map[string]string{props, classes}
 	}
+	if macOS != 0 {
+		// osadecompile names a plain code only by a class or property: a
+		// code that only a constant has, such as path to's control panels
+		// folder, «class ctrl», which the Finder dropped, prints raw.
+		return []func(*dict) map[string]string{props, classes}
+	}
 	return []func(*dict) map[string]string{props, classes, enums}
 }
 

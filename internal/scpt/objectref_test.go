@@ -177,3 +177,19 @@ func TestReturning(t *testing.T) {
 		}
 	}
 }
+
+// Like osadecompile, --macos names a plain code only by a class or property;
+// the best mode also takes a constant's name, as path to's.
+func TestKindOrderConstants(t *testing.T) {
+	defer SetMacOS(26) // TestMain's version
+	for v, want := range map[int]int{26: 2, 0: 3} {
+		if v == 0 {
+			SetBest()
+		} else if err := SetMacOS(v); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(kindOrder(kindValue)); got != want {
+			t.Errorf("macOS %d: %d namespaces, want %d", v, got, want)
+		}
+	}
+}
