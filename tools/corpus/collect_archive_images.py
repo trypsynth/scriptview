@@ -35,7 +35,7 @@ import hashlib, json, os, struct, subprocess, sys, tempfile, time, urllib.parse,
 
 AGENT = 'scriptview-corpus'
 ARCHIVES = ('.sit', '.sea', '.hqx', '.rar', '.7z', '.lzh', '.cpt')
-IMAGES = ('.img', '.dsk', '.image', '.hfs', '.iso', '.toast', '.dmg', '.cdr', '.bin', '.po', '.2mg', '.zip') + ARCHIVES
+IMAGES = ('.img', '.dsk', '.image', '.dc42', '.hfs', '.iso', '.toast', '.dmg', '.cdr', '.bin', '.po', '.2mg', '.zip') + ARCHIVES
 MAX = 1 << 30
 
 
@@ -169,13 +169,15 @@ def prodos_stacks(path, out):
     return recs
 
 
-def has_mac_files(path):
-    """Report whether a zip file holds classic Mac files, with their resource
-    forks in __MACOSX, which only unar puts back."""
+def needs_unar(path):
+    """Report whether a zip file holds anything but disk images: classic Mac
+    files, whose resource forks only unar puts back, or files such as stacks,
+    which hfsextract reads only from a disk image."""
     try:
-        return any(n.startswith('__MACOSX/') for n in zipfile.ZipFile(path).namelist())
+        names = [n for n in zipfile.ZipFile(path).namelist() if not n.endswith('/')]
     except zipfile.BadZipFile:
         return False
+    return any(not n.lower().endswith(IMAGES) for n in names)
 
 
 def unpack(tool, out, opts, path, name):
@@ -184,7 +186,10 @@ def unpack(tool, out, opts, path, name):
     recs = []
     with tempfile.TemporaryDirectory() as tmp:
         files = os.path.join(tmp, 'files')
-        subprocess.run(['unar', '-q', '-f', '-D', '-o', files, path], capture_output=True)
+        try:
+            subprocess.run(['unar', '-q', '-f', '-D', '-p', '', '-o', files, path], capture_output=True, stdin=subprocess.DEVNULL, timeout=3600)
+        except subprocess.TimeoutExpired:
+            pass  # take what it unpacked
         loose = False
         for root, _, names in os.walk(files):
             for n in names:
@@ -200,7 +205,7 @@ def unpack(tool, out, opts, path, name):
                     loose = True
         if loose:
             hybrid = os.path.join(tmp, 'loose.dmg')
-            subprocess.run(['hdiutil', 'makehybrid', '-quiet', '-hfs', '-o', hybrid, files], capture_output=True)
+            subprocess.run(['hdiutil', 'makehybrid', '-quiet', '-hfs', '-o', hybrid, files], capture_output=True, stdin=subprocess.DEVNULL)
             if os.path.exists(hybrid):
                 r = subprocess.run([tool, '-out', out, *opts, hybrid], capture_output=True, text=True)
                 recs += [dict(json.loads(line), image=name) for line in r.stdout.splitlines()]
@@ -211,7 +216,7 @@ def extract(tool, out, opts, path, name):
     """Copy the files that opts ask for out of the image at path, whose name
     in its item is name, and return their index records."""
     low = name.lower()
-    if low.endswith(ARCHIVES) or low.endswith('.zip') and has_mac_files(path):
+    if low.endswith(ARCHIVES) or low.endswith('.zip') and needs_unar(path):
         return unpack(tool, out, opts, path, name)
     if low.endswith('.zip'):
         recs = []
@@ -233,7 +238,7 @@ def extract(tool, out, opts, path, name):
     if low.endswith(('.po', '.2mg')) or (low.endswith('.dsk') and os.path.getsize(path) in (143360, 819200)):
         return [dict(r, image=name) for r in prodos_stacks(path, out)]
     uncook(path)
-    r = subprocess.run([tool, '-out', out, *opts, path], capture_output=True, text=True)
+    r = subprocess.run([tool, '-out', out, *opts, path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return [dict(json.loads(line), image=name) for line in r.stdout.splitlines()]
 
 
