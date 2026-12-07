@@ -23,9 +23,26 @@ var coreDict = func() *dict {
 
 // builtinDict holds the curated AppleScript language terminology below.
 var builtinDict = &dict{
-	classes: fourCCNames, props: fourCCNames, enums: fourCCNames,
+	classes: fourCCNames, props: fourCCNames, enums: func() map[string]string {
+		m := maps.Clone(fourCCNames)
+		maps.Copy(m, folderNames)
+		return m
+	}(),
 	events: eventNames, params: map[string]string{}, plurals: map[string]string{},
 	qenums: map[string]string{},
+}
+
+// folderNames holds the folders of Standard Additions' path to, which are
+// constants: osadecompile names them only where a constant goes.
+var folderNames = map[string]string{
+	"desk": "desktop",
+	"docs": "documents folder",
+	"cusr": "home folder",
+	"temp": "temporary items",
+	"dlib": "library folder",
+	"asup": "application support",
+	"apps": "applications folder",
+	"down": "downloads folder",
 }
 
 // fourCCNames maps four-char type/class/property/constant codes to the
@@ -147,14 +164,6 @@ var fourCCNames = map[string]string{
 	"bhit": "button returned",
 	"ttxt": "text returned",
 	"gavu": "gave up",
-	"desk": "desktop",
-	"docs": "documents folder",
-	"cusr": "home folder",
-	"temp": "temporary items",
-	"dlib": "library folder",
-	"asup": "application support",
-	"apps": "applications folder",
-	"down": "downloads folder",
 }
 
 // eventNames maps suite+event codes (8 chars) to command names.
