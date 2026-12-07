@@ -1,6 +1,50 @@
 # scriptview
 
-scriptview shows you the scripts in Mac files: compiled AppleScript (`.scpt`), JavaScript for Automation, Automator workflows, shortcuts, HyperCard stacks, and SuperCard projects. It runs on macOS, Linux, and Windows, so you can read them without a Mac, and it reads files from classic Mac OS and old Mac disk images.
+**The Swiss army knife for Mac script formats, from HyperCard to Shortcuts.**
+
+scriptview prints the code inside Mac script files, from 1987 to today. It runs on macOS, Linux, and Windows, and needs no Mac, no emulator, and none of the apps that made the files.
+
+| Give it | It prints |
+| --- | --- |
+| Compiled AppleScript (`.scpt`, `.scptd`, applets), from 1993 to macOS 27 | The source, line for line as `osadecompile` prints it. Run-only scripts, which have no source, are decompiled from their bytecode. |
+| JavaScript for Automation | The source |
+| Automator workflows | Each action, with its settings and scripts |
+| Shortcuts | Each action, with its settings, variables, and scripts |
+| HyperCard stacks | Every script, indented as HyperCard indents them |
+| SuperCard projects and standalones | Every script, even ones stored without their source |
+| Folders and classic Mac disk images | Everything above that's inside them |
+
+A run-only script is one that `osadecompile` can't open:
+
+```
+$ osadecompile Backup.scpt
+osadecompile: Backup.scpt: errOSASourceNotAvailable (-1756).
+
+$ scriptview Backup.scpt
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+property backupFolder : "Backups"
+tell application "Finder"
+	set docs to every file of (path to documents folder) whose name extension = "pages"
+	repeat with d in docs
+		duplicate d to folder backupFolder of (path to desktop folder) with replacing
+	end repeat
+end tell
+display notification ((count docs) as text) & " files backed up"
+```
+
+It's for:
+
+- **Security work.** Mac malware often hides in run-only AppleScript. scriptview reads it on any system, so it fits in a Linux pipeline.
+- **Old disks and archives.** Point it at a disk image from 1995, and it prints every script, stack, and project on it, in any of the classic Mac text encodings.
+- **Old scripts of your own** that current macOS refuses to open ("data format obsolete"), or that are left on a Mac you no longer have.
+
+It's tested against real files, not only examples:
+
+- AppleScript: 12,107 scripts from GitHub match `osadecompile` on macOS 12 to 27, apart from 8 to 28 on each version, and 28,973 scripts from classic Mac OS match it on macOS 27. Run-only decompiling is tested by compiling the output again: 11,927 of 12,222 give back the same bytecode, and most of the rest name apps that the test Mac doesn't have.
+- HyperCard: 38,879 stacks, with no failures.
+- SuperCard: all 1,283 projects and standalones that could be found.
+- Automator and Shortcuts: 3,647 workflows and 2,049 shortcuts, all matching.
 
 ## Install
 
@@ -72,7 +116,7 @@ scriptview is tested against `osadecompile` on two sets of scripts:
 - The 163 compiled scripts that ship with macOS 26: all 163 match.
 - 12,107 compiled scripts from 4,557 public AppleScript repositories on GitHub, decompiled by `osadecompile` on new installs of macOS 12, 13, 14, 15, and 26, in virtual machines, and on a Mac with macOS 27. With `--macos` and the same version, scriptview matches 12,096 of them on macOS 12, 12,099 on macOS 13 to 26, and 12,079 on macOS 27.
 
-Most of the scripts that don't match are a known difference: `osadecompile` drops parentheses that `do shell script ("x" as string)` needs, and scriptview keeps them. The rest are apps that the Mac with macOS 27 has installed, and a few scripts that `osadecompile` prints in a way that depends on the Mac. For details, see [Testing](docs/testing/applescript.md).
+Most of the scripts that don't match name apps that one Mac has and another doesn't: `osadecompile` prints an app it can't find by its file name and raw codes. The rest are a few scripts that `osadecompile` prints in a way that depends on the Mac. For details, see [Testing](docs/testing/applescript.md).
 
 ### Run-only scripts
 
@@ -85,7 +129,7 @@ A run-only script has no source code in it, only bytecode. scriptview decompiles
 
 scriptview adds a comment at the top of the output to tell you that it decompiled a run-only script.
 
-To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. With `--macos 27` on macOS 27, all 163 macOS scripts and 11,911 of the 12,222 GitHub scripts come back identical.
+To test this, the decompiled source is compiled again, and the new bytecode is compared with the original. With `--macos 27` on macOS 27, all 163 macOS scripts and 11,927 of the 12,222 GitHub scripts come back identical.
 
 ### Limitations
 
@@ -167,7 +211,7 @@ It also reads standalone applications built with SuperCard, which carry their pr
 
 `scriptview text` prints the text in the project's fields instead: each card's own fields, and its text in its background's fields. A background field also keeps the text it showed on the card that was open when the project was saved, which can be newer than that card's copy. scriptview prints that text under the background when no card has it.
 
-scriptview was tested on 876 projects and standalones. A byte-by-byte scan of them finds 49,294 distinct scripts, and scriptview prints all but 97 of them. It names the object of 97.6% of the objects' scripts. The rest print under a comment that names their card or background but not their object.
+scriptview reads all 1,283 projects and standalones that could be found. On the first 876 of them, a byte-by-byte scan finds 49,294 distinct scripts, and scriptview prints all but 97 of them. It names the object of 97.6% of the objects' scripts. The rest print under a comment that names their card or background but not their object.
 
 ## How it works
 
