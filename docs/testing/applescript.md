@@ -79,9 +79,9 @@ Most of the remaining differences have causes outside scriptview:
 
 Current macOS opens the scripts of AppleScript 1.1 and later, so `osadecompile` gives a reference for them, as for any other script: run `compare.py` on the [classic scripts](corpora.md#classic-scripts) and the [localized scripts](corpora.md#localized-scripts), with scriptview's `--macos` set to the Mac's version. 17,785 of the 50,473 are run-only, or otherwise give no output from `osadecompile`, which the comparison skips. Of the other 32,688, on macOS 27:
 
-- 28,951 match.
-- About 2,750 differ only in text in Japanese, Chinese, Korean, Arabic, and other encodings, which `osadecompile` reads as Mac Roman, and scriptview reads in their encoding.
-- About 1,000 have other differences. The largest groups are the names of applications that macOS finds through Launch Services, such as `Disk Copy.app`, which `osadecompile` prints as DiskImageMounter on a Mac where that's installed, and `Address Book`, which it prints as Contacts; typed constants from applications that aren't installed, which `osadecompile` names by another term with the same code in some scripts, such as `alias` for `«constant fsObalis»`, and leaves raw in others; and words that a hidden term of AppleScript's makes `osadecompile` put in bars, such as `|computer|`.
+- 28,973 match.
+- About 3,100 differ only in text in Japanese, Chinese, Korean, Arabic, and other encodings, which `osadecompile` reads as Mac Roman, and scriptview reads in their encoding.
+- About 600 have other differences. The largest groups are the names of applications that macOS finds through Launch Services, such as `Disk Copy.app`, which `osadecompile` prints as DiskImageMounter on a Mac where that's installed, and `Address Book`, which it prints as Contacts; typed constants from applications that aren't installed, which `osadecompile` names by another term with the same code in some scripts, such as `alias` for `«constant fsObalis»`, and leaves raw in others; and words that a hidden term of AppleScript's makes `osadecompile` put in bars, such as `|computer|`.
 
 On a sample of 100 of these scripts, Mac OS X 10.6, in a [virtual machine](virtual-machines.md#mac-os-x-106), printed the same as macOS 27 for all but 2, one of them in the format of a date.
 
