@@ -63,7 +63,7 @@ The results, with `--macos` and each version, of 12,107 scripts:
 | --- | --- |
 | 12.5 | 12,096 |
 | 13.7, 14.8, 15.7, 26.6 | 12,099 |
-| 27.2 | 12,074 |
+| 27.2 | 12,079 |
 
 The differences between the versions come from the apps that they ship and from a few changes to dictionaries and date formats. See [Applications](../applescript/applications.md#versions). The printer itself is the same on all of them. On macOS 27, the test Mac had Xcode and other apps installed, which a new install lacks.
 
@@ -71,7 +71,7 @@ Most of the remaining differences have causes outside scriptview:
 
 - Scripts for apps that aren't installed. `osadecompile` names their terms from the app's dictionary, and scriptview prints raw codes, or the other way around for an app that scriptview knows. In the round trip, some of these scripts don't compile without the app, or compile a raw code to something else. Some need access that macOS denies the compiler, or name a remote machine that it tries to reach.
 - Scripts compiled by old versions of AppleScript, whose code the current compiler writes differently: an extra `GetResult` at the end of a script, or `time string of (current date)` as two references.
-- `do shell script ("x" as string)`, where `osadecompile` drops parentheses that the script needs. See [Output quirks](../applescript/quirks.md).
+- `do shell script ("x" as string)`, where `osadecompile` drops parentheses that the script needs. With `--macos 27`, scriptview drops them too, as `osadecompile` on macOS 27 does. See [Output quirks](../applescript/quirks.md).
 
 ## Classic scripts
 
@@ -79,9 +79,9 @@ Most of the remaining differences have causes outside scriptview:
 
 Current macOS opens the scripts of AppleScript 1.1 and later, so `osadecompile` gives a reference for them, as for any other script: run `compare.py` on the [classic scripts](corpora.md#classic-scripts) and the [localized scripts](corpora.md#localized-scripts), with scriptview's `--macos` set to the Mac's version. 17,785 of the 50,473 are run-only, or otherwise give no output from `osadecompile`, which the comparison skips. Of the other 32,688, on macOS 27:
 
-- 28,739 match.
-- About 2,800 differ only in text in Japanese, Chinese, Korean, Arabic, and other encodings, which `osadecompile` reads as Mac Roman, and scriptview reads in their encoding.
-- About 1,100 have other differences. The largest groups are the names of applications that macOS finds through Launch Services, such as `Disk Copy.app`, which `osadecompile` prints as DiskImageMounter on a Mac where that's installed; escapes in strings; and words that a hidden term of AppleScript's makes `osadecompile` put in bars, such as `|computer|`.
+- 28,951 match.
+- About 2,750 differ only in text in Japanese, Chinese, Korean, Arabic, and other encodings, which `osadecompile` reads as Mac Roman, and scriptview reads in their encoding.
+- About 1,000 have other differences. The largest groups are the names of applications that macOS finds through Launch Services, such as `Disk Copy.app`, which `osadecompile` prints as DiskImageMounter on a Mac where that's installed, and `Address Book`, which it prints as Contacts; typed constants from applications that aren't installed, which `osadecompile` names by another term with the same code in some scripts, such as `alias` for `«constant fsObalis»`, and leaves raw in others; and words that a hidden term of AppleScript's makes `osadecompile` put in bars, such as `|computer|`.
 
 On a sample of 100 of these scripts, Mac OS X 10.6, in a [virtual machine](virtual-machines.md#mac-os-x-106), printed the same as macOS 27 for all but 2, one of them in the format of a date.
 

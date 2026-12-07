@@ -21,7 +21,7 @@ Script Editor adds parentheses in these places, even when the tree has no parent
 - A command after `not`: `not (exists file "x")`. A call to one of the script's own handlers doesn't get them: `not f()`.
 - A reference as an element's index: `column (item i of L) of w`. Without them, the `of` applies to the whole element.
 
-scriptview also keeps parentheses around a coercion that is the direct parameter of a command with an `as` parameter: `do shell script ("x" as string)`. `osadecompile` leaves these out when an old compiler stored the coercion, but without them the text compiles to the `as` parameter instead.
+scriptview also keeps parentheses around a coercion that is the direct parameter of a command with an `as` parameter: `do shell script ("x" as string)`. `osadecompile` leaves these out when an old compiler stored the coercion, but without them the text compiles to the `as` parameter instead. `osadecompile` on macOS 27 leaves them out of every script, and so does scriptview with `--macos 27`.
 
 ### The `repeat with` rule
 
