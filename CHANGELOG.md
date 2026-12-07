@@ -34,6 +34,12 @@
 - An application named in a specifier whose bytes held "alis" in a word before the alias, such as "localisation". Before, its name printed as garbage.
 - With `--macos`, a code that only a constant names, such as the Finder's `«class ctrl»`, which classic Finders called `control panels folder`, prints raw, as `osadecompile` prints it. 2,355 more classic scripts print exactly as `osadecompile` prints them.
 - With `--macos`, an application whose classic name has a slash, such as `MW C/C++ 68K`, prints as `osadecompile` prints it: the first time as the part after the slash, `C++ 68K`, and in full after that.
+- A command's parameter that no dictionary names for that command, such as `open x given «class usin»:y`, which printed with another command's label: `open x until y`, or `display dialog … without with icon`. With `--macos` it prints raw, as `osadecompile` prints it, `open window "x" given «class prdt»:{…}` too; without it, only the core suite's labels, such as `with properties`, are named on any command.
+- With `--macos`, a class that only a constant names, such as the classic Finder's `«class desk»` and `«class temp»`, prints raw.
+- With `--macos 27`, `do shell script x as string` prints without parentheses, as `osadecompile` on macOS 27 prints it.
+- Ranges in scripts from old compilers with flags 0x600, such as `characters 1 thru (n - 1)`, which printed as `characters from 1 to (n - 1)`, and with the alternate syntax bit, which printed as `through`.
+- `x of y` in scripts from old compilers that also set the possessive bit, which printed as `y's x`.
+- `every «class crow» from a to b`, a range of a class with no name, which lost its `every`.
 
 Run-only scripts print correctly in more cases:
 

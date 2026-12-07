@@ -157,9 +157,50 @@ func TestOldRange(t *testing.T) {
 		from nodeID
 		want string
 	}{{1, "characters from i to n"}, {3, "characters 1 thru n"}} {
-		got := dc.rangeExpr(nodeRec{typ: nodeRange, flags: flagThe | flagOldOf, children: []nodeID{-4, tc.from, 2}})
-		if got != tc.want {
-			t.Errorf("got %q, want %q", got, tc.want)
+		// 0x300 and 0x600 both, and the alternate syntax bit, which
+		// old compilers set too, still prints thru.
+		for _, flags := range []uint16{flagThe | flagOldOf, 0x400 | flagOldOf | flagParens, flagThe | flagOldOf | flagAltSyntax} {
+			got := dc.rangeExpr(nodeRec{typ: nodeRange, flags: flags, children: []nodeID{-4, tc.from, 2}})
+			if got != tc.want {
+				t.Errorf("flags %#x: got %q, want %q", flags, got, tc.want)
+			}
+		}
+	}
+}
+
+// Old compilers set the possessive bit on of references too (flags
+// 0x306), which osadecompile prints with of.
+func TestOldPossessive(t *testing.T) {
+	b := newBuilder()
+	b.node(1, nodeRec{typ: nodeOf, flags: 0x306})
+	b.node(2, nodeRec{typ: nodeOf, flags: flagPossessive})
+	if b.dc.nodes[1].flags&flagPossessive != 0 || b.dc.nodes[2].flags&flagPossessive == 0 {
+		t.Errorf("flags %#x, %#x", b.dc.nodes[1].flags, b.dc.nodes[2].flags)
+	}
+}
+
+// A label that the command's dictionary doesn't give keeps its code under
+// --macos, as osadecompile prints it; the best mode names the core suite's
+// labels, and a label the command has under another code.
+func TestParamFallback(t *testing.T) {
+	defer SetMacOS(26) // TestMain's version
+	dc := newBuilder().dc
+	dc.osCode[-1], dc.osCode[-2] = "prdt", "usin"
+	for v, want := range map[int][2]string{26: {"«class prdt»", "«class usin»"}, 0: {"with properties", "«class usin»"}} {
+		if v == 0 {
+			SetBest()
+		} else if err := SetMacOS(v); err != nil {
+			t.Fatal(err)
+		}
+		for i, ref := range []nodeID{-1, -2} {
+			if got := dc.paramLabel("aevtodoc", ref); got != want[i] {
+				t.Errorf("macOS %d: got %q, want %q", v, got, want[i])
+			}
+		}
+		dc.osCode[-3] = "prmp" // classic choose file name's with prompt, now prmt
+		want := map[int]string{26: "«class prmp»", 0: "with prompt"}[v]
+		if got := dc.paramLabel("sysonwfl", -3); got != want {
+			t.Errorf("macOS %d: got %q, want %q", v, got, want)
 		}
 	}
 }
@@ -190,6 +231,9 @@ func TestKindOrderConstants(t *testing.T) {
 		}
 		if got := len(kindOrder(kindValue)); got != want {
 			t.Errorf("macOS %d: %d namespaces, want %d", v, got, want)
+		}
+		if got := len(kindOrder(kindClass)); got != want {
+			t.Errorf("macOS %d: %d class namespaces, want %d", v, got, want)
 		}
 	}
 }

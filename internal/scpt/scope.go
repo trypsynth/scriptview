@@ -94,16 +94,18 @@ func kindOrder(kind termKind) []func(*dict) map[string]string {
 	props := func(d *dict) map[string]string { return d.props }
 	classes := func(d *dict) map[string]string { return d.classes }
 	enums := func(d *dict) map[string]string { return d.enums }
-	switch kind {
-	case kindClass:
-		return []func(*dict) map[string]string{classes, props, enums}
-	case kindProperty:
+	// osadecompile names a plain code or a class only by a class or
+	// property: a code that only a constant has, such as path to's control
+	// panels folder, «class ctrl», which the Finder dropped, or its
+	// desktop, «class desk», prints raw.
+	switch {
+	case kind == kindProperty:
 		return []func(*dict) map[string]string{props, classes}
-	}
-	if macOS != 0 {
-		// osadecompile names a plain code only by a class or property: a
-		// code that only a constant has, such as path to's control panels
-		// folder, «class ctrl», which the Finder dropped, prints raw.
+	case kind == kindClass && macOS != 0:
+		return []func(*dict) map[string]string{classes, props}
+	case kind == kindClass:
+		return []func(*dict) map[string]string{classes, props, enums}
+	case macOS != 0:
 		return []func(*dict) map[string]string{props, classes}
 	}
 	return []func(*dict) map[string]string{props, classes, enums}
@@ -399,10 +401,32 @@ func (dc *decompState) paramLabel(event string, ref nodeID) string {
 			return name
 		}
 	}
-	if name, ok := paramNames[code]; ok && !strings.HasPrefix(dc.eventName(event), "«") {
+	// A label that no dictionary gives this command keeps its code, as
+	// osadecompile prints it: open x given «class usin»:y, not open x
+	// until y, which is read's label. Outside --macos a label is named
+	// when the command has a parameter by that name under another code,
+	// as classic choose file name's with prompt, or when it's one of the
+	// core suite's, which read the same on any command.
+	if name, ok := paramNames[code]; ok && macOS == 0 && !strings.HasPrefix(dc.eventName(event), "«") && (coreParams[code] || dc.hasParam(event, name)) {
 		return name
 	}
 	return "«class " + rawCode(code) + "»"
+}
+
+// hasParam reports whether a dictionary in scope gives command event a
+// parameter called name.
+func (dc *decompState) hasParam(event, name string) bool {
+	for _, d := range dc.inScope() {
+		if d == nil {
+			continue
+		}
+		for key, label := range d.params {
+			if label == name && strings.HasPrefix(key, event+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Wrapper (0x0e) record types.

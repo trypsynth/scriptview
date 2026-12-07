@@ -267,6 +267,10 @@ var paramNames = map[string]string{
 	"each": "each",
 }
 
+// coreParams holds the core suite's parameter labels, which name the
+// same thing on any command: with properties, with data, at, each.
+var coreParams = map[string]bool{"insh": true, "prdt": true, "data": true, "each": true}
+
 // osTypeKind is the kind byte that follows an objCodeID record header.
 const (
 	osKindCode     = 0x0a // 4-byte class/property/constant code

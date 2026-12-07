@@ -218,11 +218,12 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 	if direct := child(n, 1); direct != 0 {
 		if dn, ok := dc.nodes[direct]; ok {
 			arg := dc.operand(direct)
-			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] || dc.fromBytecode && binOps[dn.typ].tok != "" && (dc.mentionsLabel(direct, 0) || tightCommands[ev]) {
+			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] && macOS < 27 || dc.fromBytecode && binOps[dn.typ].tok != "" && (dc.mentionsLabel(direct, 0) || tightCommands[ev]) {
 				// click (first item whose …); do shell script (x as string),
 				// where `as string` would be the command's own parameter;
 				// do shell script ("x" & password), where password would be;
-				// ASCII character (65 + n).
+				// ASCII character (65 + n). osadecompile on macOS 27 leaves
+				// out the parentheses around x as string.
 				arg = "(" + arg + ")"
 			} else {
 				arg = dc.loopParens(direct, arg)
@@ -1235,18 +1236,19 @@ func (dc *decompState) rangeExpr(n nodeRec) string {
 		return "<range>"
 	}
 	cls := dc.pluralOf(n.children[0])
+	old := n.flags&flagOldOf != 0
+	if old && !dc.isIntLiteral(n.children[1]) || !old && n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
+		// `characters from x to y`; with two numbers it prints as thru.
+		// Old compilers set flagOldOf on every range, with flags 0x300 or
+		// 0x600, and osadecompile prints those with from unless they
+		// start with a number. A raw code keeps its every here.
+		return cls + " from " + dc.sub(n.children[1], precAtom) + " to " + dc.sub(n.children[2], precAtom)
+	}
 	if strings.HasPrefix(cls, "every «") {
 		cls = strings.TrimPrefix(cls, "every ") // raw codes: «class x» 1 thru 2
 	}
-	oldFrom := n.flags&(flagThe|flagOldOf) == flagThe|flagOldOf && !dc.isIntLiteral(n.children[1])
-	if oldFrom || n.flags&flagThe == 0 && !(dc.isIntLiteral(n.children[1]) && dc.isIntLiteral(n.children[2])) {
-		// `characters from x to y`; with two numbers it prints as thru.
-		// Old compilers set both flags on every range, and osadecompile
-		// prints those with from unless they start with a number.
-		return cls + " from " + dc.sub(n.children[1], precAtom) + " to " + dc.sub(n.children[2], precAtom)
-	}
 	thru := " thru "
-	if n.flags&flagAltSyntax != 0 {
+	if n.flags&flagAltSyntax != 0 && !old {
 		thru = " through "
 	}
 	return cls + " " + dc.rangeBound(n.children[1], n.children[0]) + thru + dc.rangeBound(n.children[2], n.children[0])

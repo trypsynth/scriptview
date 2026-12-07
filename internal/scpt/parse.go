@@ -193,6 +193,11 @@ func (b *builder) node(id nodeID, rec nodeRec) {
 	if _, exists := b.dc.nodes[id]; !exists {
 		b.dc.nodeOrder = append(b.dc.nodeOrder, id)
 	}
+	if rec.typ == nodeOf && rec.flags&flagOldOf != 0 {
+		// Old compilers set the possessive bit too, with flags 0x306, on
+		// references that osadecompile prints with of.
+		rec.flags &^= flagPossessive
+	}
 	b.dc.nodes[id] = rec
 }
 
