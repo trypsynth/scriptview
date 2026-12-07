@@ -15,10 +15,10 @@ Every collector picks up where it stopped when run again, and names each file by
 | `classic/stacks` | HyperCard stacks from discmaster | `collect_discmaster.py` |
 | `classic/stacks-hco` | HyperCard stacks from HyperCard Online | `collect_archive_images.py` |
 | `classic/stacks-jp`, `classic/stacks-eu`, `classic/stacks-iigs` | Japanese stacks, stacks from European discs, and HyperCard IIGS stacks, from archive.org and an Apple II mirror | `collect_archive_images.py` |
-| `classic/supercard` | SuperCard projects and standalones | `collect_discmaster.py`, `collect_supercard_apps.py` |
+| `classic/supercard` | SuperCard projects and standalones, from discmaster and the Wayback Machine | `collect_discmaster.py`, `collect_supercard_apps.py`, `collect_wayback.py` |
 | `classic/scripts` | compiled AppleScripts from before Mac OS X | `collect_discmaster.py` |
 | `classic/scripts-loc` | compiled AppleScripts from localized Mac OS discs | `collect_archive_images.py` |
-| `classic/lists` | the lists of archive.org items for `collect_archive_images.py`, and `run.sh`, which collects them | by hand |
+| `classic/lists` | the lists of archive.org items for `collect_archive_images.py`, `run.sh`, which collects them, and `supercard-wayback.txt`, the Wayback Machine's downloads for `collect_wayback.py` | by hand |
 
 Each classic folder has the files in `files`, and `index.jsonl`, which gives where each file came from: the disc or item, and the file's path on it. The folders that `collect_archive_images.py` fills also have `items.txt` and `images.txt`, the items and disk images it has finished, so that a run that stops picks up where it was.
 
@@ -95,16 +95,21 @@ By format, 28,185 are from HyperCard 2.x, 9,329 from HyperCard 1.x, 549 from Hyp
 
 ## SuperCard
 
-1,055 distinct projects and standalones, from 191 discmaster discs: 440 projects, and 615 standalones, 197 of them PowerPC or fat. By format, 728 are SuperCard 1 or 2, 41 are from the 2.x trial, and 286 are from SuperCard 3 to 4.5.
+1,283 distinct projects and standalones: 1,055 from 191 discmaster discs, and 228 from downloads on SuperCard sites that the Wayback Machine saved, such as incwell.com, yenco.com, and supercard.us. 594 are projects, and 689 standalones. By format, 731 are SuperCard 1 or 2, 41 are from the 2.x trial, and 511 are from SuperCard 3 to 4.5.
 
 ```
 for t in MDOC MDO3 MDOX MDPX MDTX; do
   python3 tools/corpus/collect_discmaster.py detection=$t ~/scriptview-corpus/classic/supercard MDOC,MDO3,MDOX,MDTX,MDTx
 done
 python3 tools/corpus/collect_supercard_apps.py ~/scriptview-corpus/classic/supercard
+go build -o /tmp/hfsextract ./tools/corpus/hfsextract
+python3 -I tools/corpus/collect_wayback.py /tmp/hfsextract ~/scriptview-corpus/classic/lists/supercard-wayback.txt \
+  ~/scriptview-corpus/classic/supercard ~/scriptview-corpus/tmp-wayback
 ```
 
 discmaster's search by detection finds text, so the first commands keep only the files of SuperCard's file types. The standalones are applications with any creator, so the second command reads the first 160 bytes of every application on the discs that have projects, and takes the ones whose data fork starts with a project's header. The folder also has 587 files that aren't projects: resource forks that discmaster lists on their own, 41 files from Mac3D, which uses the `MDOC` type, and other programs' data files. scriptview must turn them all away.
+
+`collect_wayback.py` downloads the files that `supercard-wayback.txt` lists, 453 of them, from the Wayback Machine, one at a time, unpacks them with unar, and keeps the projects and standalones in them as MacBinary, with their resource forks. The list came from the Wayback Machine's CDX search for archives and disk images on SuperCard vendors' and users' sites, and on the sites that their links pages named. Some downloads gave nothing: the installers of SuperCard 3 to 4.5, in Installer VISE packages, which unar doesn't read; archives split into parts, some of them missing; and captures that the Wayback Machine cut off at about 1 MB.
 
 ## Missing
 
@@ -114,4 +119,3 @@ The corpora were first collected on another disk, which is gone. They were colle
 - About 30 stacks from European magazine discs.
 - About 180 HyperCard IIGS stacks. The first set had 724, and this one has 549.
 - About 2,000 classic scripts from localized discs. The first set had 3,900 from 63 disc images, and this one has 1,849 from 104 discs, without the scripts already in the classic set.
-- 131 SuperCard projects from the Wayback Machine.

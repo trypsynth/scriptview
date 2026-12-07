@@ -25,7 +25,7 @@ With the current build:
 
 - The 34,565 stacks from discmaster print their scripts in 62 seconds, and their field text in 78. One fails: a 514-byte piece of a stack.
 - The 5,023 stacks from HyperCard Online print their scripts in 8 seconds, and their field text in 9.
-- The 2,078 SuperCard files print their scripts in 6 seconds, and their field text in 6. scriptview turns away the folder's other 587 files, which aren't projects.
+- The 2,429 SuperCard files print their scripts in 13 seconds, and their field text in 13. scriptview turns away the folder's other 587 files, which aren't projects.
 - The 48,624 classic scripts print in 3 minutes 43 seconds, and the 4,141 localized scripts in 16 seconds.
 - The 1,498 Japanese, European, and IIGS stacks all read.
 
@@ -68,7 +68,7 @@ go run ./tools/corpus/checkclassic projects ~/scriptview-corpus/classic/supercar
 go run ./tools/corpus/checkclassic notprojects FOLDER...
 ```
 
-Every one of the 1,055 projects reads. They hold about 200,000 scripts, and 9,958 of them are tokenized scripts that scriptview rebuilds. `notprojects` checks that scriptview's header check takes no other file for a project: it takes none of the 37,222 stacks, the 48,624 classic scripts, or the 40,673 files from GitHub, and turns away the 41 Mac3D files.
+Every one of the 1,283 projects reads. They hold about 238,000 scripts, and 9,958 of them are tokenized scripts that scriptview rebuilds. `notprojects` checks that scriptview's header check takes no other file for a project: it takes none of the 37,222 stacks, the 48,624 classic scripts, or the 40,673 files from GitHub, and turns away the 41 Mac3D files.
 
 A SuperCard project is full of old memory, so the main test is whether scriptview finds every script without picking up the old pieces of scripts. The reference was a separate, simpler tool: a Python script that walked the block table, and took every record in a block that looked like a script, without following the rules for windows, cards, and objects. It isn't in the repository. On the first corpus, it found 49,294 distinct scripts that are ASCII and have a handler:
 
