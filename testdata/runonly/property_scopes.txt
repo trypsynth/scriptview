@@ -1,0 +1,21 @@
+-- Decompiled from run-only bytecode: comments and original formatting are not recoverable.
+
+property shared : 5
+property wsCenter : a reference to sharedWorkspace of NSWorkspace of me
+on f()
+	global shared
+	return shared
+end f
+
+on g()
+	return shared
+end g
+
+on h()
+	local name
+	tell application "Finder"
+		repeat with name in {"a"}
+		end repeat
+		set its name to "x"
+	end tell
+end h

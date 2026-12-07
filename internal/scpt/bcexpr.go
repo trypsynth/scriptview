@@ -1,6 +1,9 @@
 package scpt
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // objectAlias builds a reference from MakeObjectAlias's operands.
 func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
@@ -130,6 +133,23 @@ func (bh *bcHandler) objectAlias(in instr, stack *[]stackVal) (nodeID, error) {
 			}
 			id := b.node(nodeOf, part, b.node(nodeIt))
 			b.out.nodes[id] = nodeRec{typ: nodeOf, flags: flags, children: []nodeID{part, b.out.nodes[id].children[1]}}
+			if flags&flagImplicitIts != 0 && len(bh.h.vars) > 0 {
+				// set its location to x, in a handler with a variable
+				// location: without its, the variable. A variable named
+				// by a term is kept by its code.
+				vars := map[string]bool{}
+				for i, v := range bh.h.vars {
+					if c, ok := bh.h.varTerms[i]; ok {
+						vars["#"+c.code] = true
+					} else if v != "" {
+						vars[strings.ToLower(v)] = true
+					}
+				}
+				if b.out.itsVars == nil {
+					b.out.itsVars = map[nodeID]map[string]bool{}
+				}
+				b.out.itsVars[id] = vars
+			}
 			return id, nil
 		}
 		return part, nil // implicit container: the tell target or whose's it

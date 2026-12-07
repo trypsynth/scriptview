@@ -218,7 +218,7 @@ func (dc *decompState) commandParts(n nodeRec) (string, string) {
 	if direct := child(n, 1); direct != 0 {
 		if dn, ok := dc.nodes[direct]; ok {
 			arg := dc.operand(direct)
-			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] && macOS < 27 || dc.fromBytecode && binOps[dn.typ].tok != "" && (dc.mentionsLabel(direct, 0) || tightCommands[ev]) {
+			if dn.typ == nodeWhose || dn.typ == nodeCoerce && dc.cmdLabels["as"] && (macOS < 27 || dc.fromBytecode) || dc.fromBytecode && binOps[dn.typ].tok != "" && (dc.mentionsLabel(direct, 0) || tightCommands[ev]) {
 				// click (first item whose …); do shell script (x as string),
 				// where `as string` would be the command's own parameter;
 				// do shell script ("x" & password), where password would be;
@@ -1095,7 +1095,7 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 		return "my " + part
 	}
 	if n.flags&flagPossessive != 0 {
-		return dc.possessiveExpr(n)
+		return dc.possessiveExpr(id, n)
 	}
 	if p, ok := dc.nodes[n.children[0]]; ok && (p.typ == nodeBefore || p.typ == nodeAfter) {
 		// Insertion location: `before x`, `after x`, `front of x`, `back of x`.
@@ -1139,7 +1139,7 @@ func (dc *decompState) ofExpr(id nodeID, n nodeRec) string {
 var constantTerms = map[string]bool{"rslt": true, "hour": true, "min ": true, "days": true, "week": true}
 
 // possessiveExpr renders an of reference written as x's part, its part, or a bare property of the tell target.
-func (dc *decompState) possessiveExpr(n nodeRec) string {
+func (dc *decompState) possessiveExpr(id nodeID, n nodeRec) string {
 	if c, ok := dc.nodes[n.children[1]]; ok && c.typ == nodeIt && n.flags&flagImplicitIts != 0 {
 		if code := dc.osCode[child0(dc.nodes[n.children[0]])]; dc.className4(code) == "" && !constantTerms[code] {
 			part := dc.expr(n.children[0])
@@ -1147,6 +1147,9 @@ func (dc *decompState) possessiveExpr(n nodeRec) string {
 				// Alone, «class x» compiles as a class; its keeps
 				// it a property when the app's dictionary is missing.
 				return "its " + part
+			}
+			if vars := dc.itsVars[id]; vars[strings.ToLower(part)] || vars["#"+code] {
+				return "its " + part // a variable of the handler has the name
 			}
 			return part // name: a property of the tell target
 		}

@@ -36,7 +36,7 @@
 - With `--macos`, an application whose classic name has a slash, such as `MW C/C++ 68K`, prints as `osadecompile` prints it: the first time as the part after the slash, `C++ 68K`, and in full after that.
 - A command's parameter that no dictionary names for that command, such as `open x given «class usin»:y`, which printed with another command's label: `open x until y`, or `display dialog … without with icon`. With `--macos` it prints raw, as `osadecompile` prints it, `open window "x" given «class prdt»:{…}` too; without it, a label is named only when the command has a parameter by that name, as classic `choose file name`'s `with prompt`, or when it's one of the core suite's, such as `with properties`.
 - With `--macos`, a code that only a constant names, such as `path to`'s folders, prints raw where a class or a property goes, as `«class desk» of x` and `(«class temp» as string)`. Without `--macos`, these take Standard Additions' current names: `temporary items folder`, not `temporary items`.
-- With `--macos 27`, `do shell script x as string` prints without parentheses, as `osadecompile` on macOS 27 prints it.
+- With `--macos 27`, `do shell script x as string` prints without parentheses, as `osadecompile` on macOS 27 prints it. A run-only script keeps them, since it has no `osadecompile` output to match, and the script needs them.
 - Ranges in scripts from old compilers with flags 0x600, such as `characters 1 thru (n - 1)`, which printed as `characters from 1 to (n - 1)`, and with the alternate syntax bit, which printed as `through`.
 - `x of y` in scripts from old compilers that also set the possessive bit, which printed as `y's x`.
 - `every «class crow» from a to b`, a range of a class with no name, which lost its `every`.
@@ -48,6 +48,9 @@ Run-only scripts print correctly in more cases:
 - `my (display dialog "a")` and other commands sent to `me` with a direct parameter, and `my (current date)` outside a `tell` block. Before, the first lost its `my`, and the second printed `current date me`, which doesn't compile.
 - A global named like a term, such as `global selection` in a handler, and a local such as `local password`.
 - `{a of b, c} of x`, where an item is itself a reference, and `{name, file} of item 1 of x`.
+- A property that a handler also declares global. Before, it printed as a top-level `global`, with its value lost.
+- `a reference to my NSWorkspace's sharedWorkspace`. Before, it lost its `my`, and the name, which isn't a variable, didn't compile.
+- `set its location to x` in a handler with a variable named `location`. Before, it lost its `its`, which set the variable.
 - `name of (get item 1)` inside a `tell` block, and `{} of desktop`.
 
 ## 0.6.0

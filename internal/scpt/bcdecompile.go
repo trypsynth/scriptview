@@ -31,6 +31,10 @@ type bcBuilder struct {
 	// declared holds the globals that handlers use, which a handler's own
 	// variable of the same name must have been declared local to hide.
 	declared map[string]bool
+	// propGlobals holds the top-level properties that a handler also
+	// declares global: the handler reaches them as globals, and the others
+	// as properties.
+	propGlobals map[string]bool
 	// prior holds the properties written so far, which the handlers after
 	// them see.
 	prior map[string]bool

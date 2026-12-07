@@ -77,6 +77,15 @@ func (b *bcBuilder) scriptItems(v fasValue, top bool, parent fasValue) ([]nodeID
 	globalNames := map[string]bool{}
 	if top {
 		globalNames = b.globalAccesses(table[2:])
+		// A name that a handler reaches as a property of the script is a
+		// property, even when another handler declares it global.
+		b.propGlobals = map[string]bool{}
+		for n := range b.propertyAccesses(table[2:], scopeNames) {
+			if globalNames[n] {
+				delete(globalNames, n)
+				b.propGlobals[n] = true
+			}
+		}
 		b.declared = map[string]bool{}
 		for _, g := range b.globals(table[2:]) {
 			b.declared[strings.ToLower(b.out.refName[child0(b.out.nodes[g])])] = true
@@ -359,6 +368,40 @@ func (b *bcBuilder) globalAccesses(entries []fasValue) map[string]bool {
 	return out
 }
 
+// propertyAccesses returns the (lowercase) names that handlers reach as
+// variables of the script whose table entries are given: its properties.
+// A handler at the top reaches them one scope up, and a handler of a script
+// object inside it one scope further for each handler and script object in
+// between.
+func (b *bcBuilder) propertyAccesses(entries []fasValue, names []string) map[string]bool {
+	out := map[string]bool{}
+	var walk func(entries []fasValue, level, depth int)
+	walk = func(entries []fasValue, level, depth int) {
+		if depth > 32 {
+			return
+		}
+		for _, entry := range entries {
+			if h, ok := b.src.handlerFrom(entry); ok {
+				prog, _ := disassemble(h.code)
+				for _, in := range prog {
+					if (in.name == "PushParentVariable" || in.name == "PopParentVariable") && in.args[0] == level && in.args[1] >= 0 && in.args[1] < len(names) {
+						out[strings.ToLower(names[in.args[1]])] = true
+					}
+				}
+				walk(h.literals, level+1, depth+1)
+				continue
+			}
+			if e, ok := entry.(*fasBlock); ok && e.kind == 15 && len(e.items) >= 4 {
+				if table, ok := e.items[3].([]fasValue); ok && len(table) > 2 {
+					walk(table[2:], level+1, depth+1)
+				}
+			}
+		}
+	}
+	walk(entries, 1, 0)
+	return out
+}
+
 // globals returns the variables that handlers reach as globals, which the
 // source must have declared (`global x`): top-level code sees its variables
 // as globals without one, but a handler only with a declaration.
@@ -390,7 +433,7 @@ func (b *bcBuilder) globals(entries []fasValue) []nodeID {
 				continue
 			}
 			name, ok := h.literals[idx].(string)
-			if !ok || seen[strings.ToLower(name)] {
+			if !ok || seen[strings.ToLower(name)] || b.propGlobals[strings.ToLower(name)] {
 				continue
 			}
 			seen[strings.ToLower(name)] = true
@@ -449,15 +492,42 @@ func (b *bcBuilder) handlerBody(h handlerCode, kind int) ([]nodeID, error) {
 		if decl := bh.localDecl(kind == bodyRun); decl != 0 {
 			stmts = append([]nodeID{decl}, stmts...)
 		}
-		if terms := termGlobals(h); len(terms) > 0 {
-			var names []nodeID
-			for _, c := range terms {
-				names = append(names, b.literal(c))
-			}
+		terms := termGlobals(h)
+		var names []nodeID
+		for _, c := range terms {
+			names = append(names, b.literal(c))
+		}
+		for _, n := range b.propGlobalsIn(h) {
+			names = append(names, b.node(nodeVar, b.nameRef(n)))
+		}
+		if len(names) > 0 {
 			stmts = append([]nodeID{b.node(nodeLine, b.node(nodeGlobal, b.cons(names)))}, stmts...)
 		}
 	}
 	return stmts, err
+}
+
+// propGlobalsIn returns the properties that h reaches as globals, which it
+// must declare global.
+func (b *bcBuilder) propGlobalsIn(h handlerCode) []string {
+	if len(b.propGlobals) == 0 {
+		return nil
+	}
+	prog, _ := disassemble(h.code)
+	var out []string
+	seen := map[string]bool{}
+	for _, in := range prog {
+		if !strings.HasPrefix(in.name, "PushGlobal") && !strings.HasPrefix(in.name, "PopGlobal") {
+			continue
+		}
+		if idx := in.args[len(in.args)-1]; idx >= 0 && idx < len(h.literals) {
+			if n, ok := h.literals[idx].(string); ok && b.propGlobals[strings.ToLower(n)] && !seen[strings.ToLower(n)] {
+				seen[strings.ToLower(n)] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // globalTerm reports whether code names a term outside any tell block.
@@ -701,6 +771,12 @@ func (b *bcBuilder) specBlock(x *fasBlock) (nodeID, bool) {
 	it := x.items
 	withContainer := func(part nodeID) nodeID {
 		if len(it) == 0 || it[0] == nil {
+			if x.kind == 21 && b.out.nodes[part].typ == nodeVar {
+				// A variable of the script: a reference to my NSWorkspace's
+				// sharedWorkspace. Without my, a name that isn't a
+				// variable, such as a class of the bridge, doesn't compile.
+				return b.node(nodeOf, part, b.node(nodeMe))
+			}
 			return part
 		}
 		container := it[0]

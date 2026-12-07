@@ -171,3 +171,25 @@ func mustParse(t *testing.T, path string) *File {
 	}
 	return f
 }
+
+// TestRunOnlyKeepsCoerceParens checks that output rebuilt from bytecode keeps
+// the parentheses of `do shell script (x as string)` on macOS 27, whose
+// osadecompile drops them: without them, the script compiles to something
+// else.
+func TestRunOnlyKeepsCoerceParens(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/runonly/coerce_direct.scpt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetMacOS(27); err != nil {
+		t.Fatal(err)
+	}
+	defer SetMacOS(26)
+	f, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Decompile(f); !strings.Contains(got, "do shell script (item 2 of L as string)") {
+		t.Errorf("parentheses dropped:\n%s", got)
+	}
+}

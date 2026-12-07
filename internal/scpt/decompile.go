@@ -95,6 +95,9 @@ type decompState struct {
 	// propertyRefs marks bytecode property references (MakeObjectAlias), as
 	// against constant references the compiler folded into literals.
 	propertyRefs map[nodeID]bool
+	// itsVars holds, for a bytecode `its x` marked flagImplicitIts, the
+	// variables of its handler: where x is also a variable, its stays.
+	itsVars map[nodeID]map[string]bool
 	// cmdLabels holds the parameter labels of the command whose arguments
 	// are being rendered; variables named like one need pipes.
 	cmdLabels map[string]bool
